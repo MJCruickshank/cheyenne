@@ -56,6 +56,9 @@
     <button id="btn-grat" class="on" title="Latitude / longitude graticule">GRID</button>
     <button id="btn-night" class="on" title="Day / night terminator">NIGHT</button>
     <button id="btn-crt" class="on" title="Display scanlines">CRT</button>
+    <span class="sep"></span>
+    <button id="btn-ruler" title="Measure a distance (or right-click the globe)">RULER</button>
+    <button id="btn-card" title="Make a share card of the current view">CARD</button>
   </div>
 </header>
 
@@ -63,6 +66,7 @@
   <div class="panel-tabs" role="tablist">
     <button id="tab-assets" class="on" role="tab" aria-controls="pane-assets">ORBITAL ASSETS <span id="roster-count" class="ct"></span></button>
     <button id="tab-intel" role="tab" aria-controls="pane-intel" title="Telegram channel monitor">INTEL <span id="intel-badge" class="ct"></span></button>
+    <button id="tab-layers" role="tab" aria-controls="pane-layers" title="Everything on the map, and the map tools">LAYERS <span id="layers-count" class="ct"></span></button>
   </div>
   <div class="pane" id="pane-assets" role="tabpanel">
     <div class="panel-body" id="roster-body"></div>
@@ -75,6 +79,9 @@
     <div class="tabs" id="intel-tabs"></div>
     <div class="panel-body" id="intel-body"></div>
     <div class="panel-foot" id="intel-foot"></div>
+  </div>
+  <div class="pane" id="pane-layers" role="tabpanel" hidden>
+    <div class="panel-body" id="layers-body"></div>
   </div>
 </aside>
 

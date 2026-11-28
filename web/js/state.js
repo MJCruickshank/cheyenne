@@ -21,7 +21,8 @@ export const S = {
   follow: false,              // keep the camera on the selected satellite
 
   aoiMode: 'view',            // 'view' | 'target'
-  target: null,               // [lon, lat]
+  target: null,               // [lon, lat]; for a focus area, its centre
+  targetArea: null,           // closed ring of [lon, lat] when the focus is an area
   designating: false,         // next map click sets the target
 
   pastDays: 7,

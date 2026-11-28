@@ -12,6 +12,8 @@ import { currentAOI } from './archive.js';
 import { showTip, hideTip, placePicker, closePicker } from './hud.js';
 import { intelAt, describeSite, openSite } from './intel.js';
 import { shipAt, describeShip, openShip, clearShip } from './ais.js';
+import { detAt, describeDet, openDet } from './ships.js';
+import { annotationAt, describeAnnotation, openAnnotation } from './annotations.js';
 import { $, h, hms, dmy, stamp, tRel, fmtLat, fmtLon, fmtPos, parseCoords, pointInGeom, getJSON, toast, DAY } from './util.js';
 
 // ---------------------------------------------------------------- top bar
@@ -272,8 +274,17 @@ function initPointer() {
       if (!pending) return;
       const ev = pending; pending = null;
       $('#ro-cursor').textContent = fmtPos([ev.lngLat.lng, ev.lngLat.lat], 3);
+      if (S.drawing) { hideTip(); return; }                      // the polygon tool has the pointer
       const { clientX: x, clientY: y } = ev.originalEvent;
       if (!$('#picker').hidden) { hideTip(); return; }          // a card is open; keep it unobstructed
+      const note = S.designating ? null : annotationAt(ev.point);
+      if (note) {
+        const d = describeAnnotation(note);
+        map.getCanvas().style.cursor = 'pointer';
+        hoverRecord(null);
+        showTip(x, y, d.title, d.sub);
+        return;
+      }
       const sat = satAt(ev.point);
       if (sat) {
         const p = live.get(sat.id);
@@ -285,6 +296,14 @@ function initPointer() {
       const site = S.designating ? null : intelAt(ev.point);
       if (site) {
         const d = describeSite(site);
+        map.getCanvas().style.cursor = 'pointer';
+        hoverRecord(null);
+        showTip(x, y, d.title, d.sub);
+        return;
+      }
+      const sd = S.designating ? null : detAt(ev.point);
+      if (sd) {
+        const d = describeDet(sd);
         map.getCanvas().style.cursor = 'pointer';
         hoverRecord(null);
         showTip(x, y, d.title, d.sub);
@@ -322,12 +341,17 @@ function initPointer() {
   map.on('mouseout', () => { pending = null; hideTip(); hoverRecord(null); $('#ro-cursor').textContent = '---'; });
   map.on('movestart', closePicker);
   map.on('click', (e) => {
+    if (S.drawing) return;
     closePicker();
     if (S.designating) { setTarget([+e.lngLat.lng.toFixed(5), +e.lngLat.lat.toFixed(5)]); toast(`FOCUS DESIGNATED ${fmtPos([e.lngLat.lng, e.lngLat.lat], 3)}`); return; }
+    const note = annotationAt(e.point);
+    if (note) { openAnnotation(note.id, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const sat = satAt(e.point);
     if (sat) { pickSat(sat.id); return; }
     const site = intelAt(e.point);
     if (site) { openSite(site.properties.id, e.originalEvent.clientX, e.originalEvent.clientY); return; }
+    const sd = detAt(e.point);
+    if (sd) { openDet(sd, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const ship = shipAt(e.point);
     if (ship) { openShip(ship.properties.m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     clearShip();
@@ -338,7 +362,7 @@ function initPointer() {
     else if (recs.length > 1) openPicker(recs, e.originalEvent.clientX, e.originalEvent.clientY);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (e.key !== 'Escape' || S.drawing || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (!$('#picker').hidden) closePicker();
     else if (S.designating) { S.designating = false; $('#globe').classList.remove('designating'); emit('results'); }
     else if (S.selected) selectRecord(null);
@@ -348,7 +372,7 @@ function initPointer() {
 
 function paintAoiReadout() {
   const aoi = currentAOI();
-  $('#ro-aoi').textContent = aoi.type === 'point' ? `FOCUS ${fmtPos([aoi.lon, aoi.lat], 2)}` : aoi.type === 'box' ? 'VIEW BOX' : 'GLOBAL';
+  $('#ro-aoi').textContent = aoi.type === 'poly' ? `FOCUS AREA ${fmtPos([aoi.lon, aoi.lat], 2)}` : aoi.type === 'point' ? `FOCUS ${fmtPos([aoi.lon, aoi.lat], 2)}` : aoi.type === 'box' ? 'VIEW BOX' : 'GLOBAL';
 }
 
 export function initUI() {

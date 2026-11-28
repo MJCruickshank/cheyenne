@@ -86,6 +86,27 @@ export async function drawScene(g, rec, preset, box, W, H, signal) {
   }
 }
 
+/**
+ * A W x H mask (1 = inside) of a [lon, lat] ring over a Web Mercator box, as a Uint8Array.
+ * Returns null when there is no ring.
+ */
+export function polyMask(ring, box, W, H) {
+  if (!ring) return null;
+  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d');
+  const yTop = mercY(box[3]), yBot = mercY(box[1]);
+  g.beginPath();
+  ring.forEach(([lon, lat], i) => {
+    const x = ((lon - box[0]) / (box[2] - box[0])) * W, y = ((yTop - mercY(lat)) / (yTop - yBot)) * H;
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+  });
+  g.closePath();
+  g.fillStyle = '#fff';
+  g.fill();
+  const px = g.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H);
+  for (let i = 0; i < out.length; i++) out[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+  return out;
+}
+
 /** Share of a canvas holding data (non-transparent), sampled every fourth pixel. */
 export function coverage(g, W, H) {
   const px = g.getImageData(0, 0, W, H).data;

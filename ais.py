@@ -13,6 +13,10 @@ Sources (each runs only while a browser has the AIS layer switched on):
 All sources feed one store: each ship's latest report (an older report never overwrites a newer
 one), a six-hour track, and a count of reports per 0.5 degree cell for the coverage map, saved to
 data/ais-coverage.json. The WebSocket sources need the `websockets` package.
+
+While a recording area is defined (see aisarchive.py) the sources keep running with no browser
+open, and positions inside the areas are archived for a week, so that satellite images can be
+compared with AIS from the moment they were taken (`at`).
 """
 
 import array
@@ -26,6 +30,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+
+import aisarchive
 
 AGENT = "Cheyenne/1.0 (open-source earth-observation tracking board)"
 CLIENT_TTL = 120                 # stop this long after the last browser request
@@ -438,16 +444,27 @@ class AIS:
         self.sources = [AisStream(self), Fintraffic(self), OpenWaters(self), Pelyr(self)]
         self._started = False
         self._load_coverage()
+        self.archive = aisarchive.Archive(root, log)
+        if self.archive.recording():
+            self.view = self.archive.union_box()
+            self._start()
 
     # ------------------------------------------------------------------ lifecycle
 
     def active(self):
+        """Feeds run while a browser shows AIS, or while a recording area is defined."""
+        return time.time() - self.client_seen < CLIENT_TTL or self.archive.recording()
+
+    def watched(self):
         return time.time() - self.client_seen < CLIENT_TTL
 
     def touch(self, view=None):
         self.client_seen = time.time()
         if view:
             self.view = tuple(view)
+        self._start()
+
+    def _start(self):
         if not self._started:
             self._started = True
             for s in self.sources:
@@ -469,6 +486,14 @@ class AIS:
             elif not self.active():
                 self.receiving_since = None
             last = now
+            if self.archive.recording() and not self.watched():
+                self.view = self.archive.union_box()   # view-following feeds cover the recording areas
+            with self.lock:
+                rows, statics = self.archive.swap()
+            try:
+                self.archive.tick(rows, statics, receiving, now)
+            except Exception as e:
+                self.log("ais: archive -", repr(e))
             if now - last_save > SAVE_EVERY:
                 last_save = now
                 self._prune(now)
@@ -522,6 +547,7 @@ class AIS:
                 if v not in (None, "", 0):
                     ship[k] = v
             ship["static_t"] = time.time()
+            self.archive.offer_static(mmsi, ship)
 
     def ingest_position(self, src, via, mmsi, lat, lon, sog, cog, hdg, nav, cls, t):
         """Record one position report. Returns False if it was unusable."""
@@ -566,6 +592,7 @@ class AIS:
                         cut += 4
                     if cut:
                         del tr[:cut]
+            self.archive.offer(mmsi, t, lat, lon, sog, cog)
         return True
 
     def _prune(self, now):
@@ -662,6 +689,90 @@ class AIS:
         s["sources"] = [{"source": k, "ago": round(now - v)} for k, v in sorted((s.pop("src", None) or {}).items(), key=lambda kv: -kv[1])]
         s["track"] = track
         return s
+
+    def at(self, t, box, win=1800):
+        """
+        Where ships reported being at time `t` (seconds) inside `box`, from the recording archive
+        and, for the last six hours, the in-memory tracks. Positions are interpolated between the
+        reports either side of `t`, or dead-reckoned up to ten minutes from the nearest one.
+        """
+        w, s, e, n = box
+        pad = 0.05
+        rows, statics = self.archive.points(t - win, t + win, (w - pad, s - pad, e + pad, n + pad))
+        by = {}
+        for mmsi, tt, lat, lon, sog, cog in rows:
+            by.setdefault(mmsi, []).append((tt, lat, lon, sog, cog))
+        now = time.time()
+        with self.lock:
+            for mmsi, tr in self.tracks.items():
+                if mmsi in by:
+                    continue
+                pts = [(self.t0 + tr[i], tr[i + 1], tr[i + 2], tr[i + 3], None) for i in range(0, len(tr), 4)
+                       if abs(self.t0 + tr[i] - t) <= win and s - pad <= tr[i + 1] <= n + pad and w - pad <= tr[i + 2] <= e + pad]
+                if pts:
+                    by[mmsi] = pts
+            mem = {m: dict(self.ships.get(m) or {}) for m in by}
+        out = []
+        for mmsi, pts in by.items():
+            pts.sort(key=lambda p: p[0])
+            before = [p for p in pts if p[0] <= t]
+            after = [p for p in pts if p[0] > t]
+            b, a = (before[-1] if before else None), (after[0] if after else None)
+            if b and a and a[1:3] != b[1:3] and a[0] - b[0] <= 1800:
+                f = (t - b[0]) / (a[0] - b[0])
+                lat, lon = b[1] + (a[1] - b[1]) * f, b[2] + (a[2] - b[2]) * f
+                dt, how = min(t - b[0], a[0] - t), "interpolated"
+                sog = b[3]
+                cog = math.degrees(math.atan2((a[2] - b[2]) * math.cos(math.radians(lat)), a[1] - b[1])) % 360
+            else:
+                p = b if b and (not a or t - b[0] <= a[0] - t) else a
+                lat, lon, sog, cog = p[1], p[2], p[3], p[4]
+                dt, how = abs(p[0] - t), "nearest report"
+                if sog and sog >= 0.5 and cog is not None and dt <= 600:
+                    nm = sog * dt / 3600 * (1 if p[0] <= t else -1)
+                    lat += nm / 60 * math.cos(math.radians(cog))
+                    lon += nm / 60 * math.sin(math.radians(cog)) / max(0.05, math.cos(math.radians(lat)))
+                    how = "dead-reckoned"
+            if not (s <= lat <= n and w <= lon <= e):
+                continue
+            st = dict(statics.get(mmsi) or {})
+            st.update({k: v for k, v in mem.get(mmsi, {}).items() if k in ("name", "type", "length", "beam", "imo", "call", "nav") and v})
+            out.append({"mmsi": mmsi, "lat": round(lat, 5), "lon": round(lon, 5), "sog": sog, "cog": None if cog is None else round(cog),
+                        "dt": round(dt), "how": how, "name": st.get("name"), "category": CATEGORIES[category(st.get("type"), st.get("nav"))],
+                        "length": st.get("length"), "beam": st.get("beam"), "imo": st.get("imo"), "call": st.get("call")})
+        areas, recorded, area_ships = self.archive.covered(t, box)
+        # The live tracks count only if this part of the sea was actually heard around time t.
+        live = False
+        if self.receiving_since and self.receiving_since <= t and now - t < TRACK_SECONDS:
+            heard = 0
+            with self.lock:
+                for tr in self.tracks.values():
+                    for i in range(0, len(tr), 4):
+                        if abs(self.t0 + tr[i] - t) <= aisarchive.COVER_WINDOW and s - 0.5 <= tr[i + 1] <= n + 0.5 and w - 0.5 <= tr[i + 2] <= e + 0.5:
+                            heard += 1
+                            break
+                    if heard >= aisarchive.COVER_SHIPS:
+                        live = True
+                        break
+        return {"t": round(t * 1000), "ships": out, "areas": areas, "recorded": recorded, "live": live, "areaShips": area_ships,
+                "heard": sum(1 for o in out if o["dt"] <= 900), "window": win}
+
+    def areas(self):
+        return self.archive.summary()
+
+    def area_command(self, body):
+        action = body.get("action")
+        if action == "area-add":
+            box, poly = body.get("bbox"), body.get("poly")
+            if poly is None and (not isinstance(box, list) or len(box) != 4):
+                raise ValueError("bbox must be [west, south, east, north]")
+            self.archive.add_area(body.get("name"), box, poly)
+            self._start()
+        elif action == "area-remove":
+            self.archive.remove_area(body.get("id"))
+        else:
+            raise ValueError("unknown action")
+        return self.archive.summary()
 
     def coverage(self):
         """Coverage cells as GeoJSON: reports per hour of recording, and when each cell was last heard."""

@@ -12,6 +12,11 @@ export const BOX_ZOOM = 5.5;          // below this the view is too wide for a b
 
 /** The area the next scan applies to. */
 export function currentAOI() {
+  if (S.aoiMode === 'target' && S.target && S.targetArea) {
+    const r = S.targetArea;
+    const bbox = [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))].map((v) => +v.toFixed(5));
+    return { type: 'poly', ring: r, bbox, lon: S.target[0], lat: S.target[1] };
+  }
   if (S.aoiMode === 'target' && S.target) return { type: 'point', lon: S.target[0], lat: S.target[1] };
   if (map.getZoom() >= BOX_ZOOM) {
     const b = map.getBounds();
@@ -22,8 +27,15 @@ export function currentAOI() {
   return { type: 'global' };
 }
 
+/** A closed ring wound anticlockwise, as GeoJSON and WKT searches expect. */
+function ccw(ring) {
+  let a = 0;
+  for (let i = 1; i < ring.length; i++) a += (ring[i][0] - ring[i - 1][0]) * (ring[i][1] + ring[i - 1][1]);
+  return a > 0 ? [...ring].reverse() : ring;
+}
+
 export function aoiCentre(aoi) {
-  if (aoi.type === 'point') return [aoi.lon, aoi.lat];
+  if (aoi.type === 'point' || aoi.type === 'poly') return [aoi.lon, aoi.lat];
   if (aoi.type === 'box') return [(aoi.bbox[0] + aoi.bbox[2]) / 2, (aoi.bbox[1] + aoi.bbox[3]) / 2];
   const c = map.getCenter();
   return [c.lng, c.lat];
@@ -70,6 +82,7 @@ async function searchPC(con, aoi, t0, t1, cloudMax, signal) {
     sortby: [{ field: 'datetime', direction: 'desc' }],
   };
   if (aoi.type === 'point') body.intersects = { type: 'Point', coordinates: [aoi.lon, aoi.lat] };
+  else if (aoi.type === 'poly') body.intersects = { type: 'Polygon', coordinates: [ccw(aoi.ring)] };
   else body.bbox = aoi.bbox;
   const query = {};
   if (con.archive.cloud && cloudMax < 100) query['eo:cloud_cover'] = { lte: cloudMax };
@@ -100,7 +113,7 @@ export function eventName(ev) {
 async function searchOpenData(con, aoi, signal) {
   const q = new URLSearchParams({ src: con.archive.sources.join(',') });
   if (aoi.type === 'point') q.set('bbox', [aoi.lon - 0.005, aoi.lat - 0.005, aoi.lon + 0.005, aoi.lat + 0.005].join(','));
-  else if (aoi.type === 'box') q.set('bbox', aoi.bbox.join(','));
+  else if (aoi.type === 'box' || aoi.type === 'poly') q.set('bbox', aoi.bbox.join(','));
   const res = await getJSON(`/api/opendata?${q}`, { signal });
   const events = new Map(res.events.map((ev) => [ev.id, ev]));
   let scenes = res.scenes;
@@ -127,6 +140,7 @@ async function searchNisar(con, aoi, t0, t1, signal) {
     dataset: 'NISAR', processingLevel: 'GCOV', start: iso(t0), end: iso(Math.min(t1, Date.now())), maxResults: '250', output: 'geojson',
   });
   if (aoi.type === 'point') q.set('intersectsWith', `POINT(${aoi.lon.toFixed(5)} ${aoi.lat.toFixed(5)})`);
+  else if (aoi.type === 'poly') q.set('intersectsWith', `POLYGON((${ccw(aoi.ring).map((p) => `${p[0].toFixed(5)} ${p[1].toFixed(5)}`).join(',')}))`);
   else q.set('bbox', aoi.bbox.join(','));
   const res = await getJSON(`${ASF}?${q}`, { signal });
   // The same frame can be listed once per processing run: keep the most recently processed.
@@ -240,7 +254,7 @@ export function fetchItem(rec, signal) {
 export async function fetchPlans(con, aoi, t0, t1, signal) {
   const q = new URLSearchParams({ mission: con.plan, start: Math.round(t0 / 1000), end: Math.round(t1 / 1000) });
   if (aoi.type === 'point') { q.set('lon', aoi.lon); q.set('lat', aoi.lat); }
-  if (aoi.type === 'box') q.set('bbox', aoi.bbox.join(','));
+  if (aoi.type === 'box' || aoi.type === 'poly') q.set('bbox', aoi.bbox.join(','));
   const res = await getJSON(`/api/plans?${q}`, { signal });
   const centre = aoi.type === 'global' ? null : aoiCentre(aoi);
   const now = clock.now();

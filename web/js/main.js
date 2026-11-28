@@ -10,6 +10,13 @@ import { initUI } from './ui.js';
 import { initFirms, setFirms, firms } from './firms.js';
 import { initIntel, intel } from './intel.js';
 import { initAis, setAis, ais } from './ais.js';
+import { initShips } from './ships.js';
+import { initBurns } from './burns.js';
+import { initCcd } from './ccd.js';
+import { initDraw } from './draw.js';
+import { initAnnotations } from './annotations.js';
+import { initLayers } from './layers.js';
+import { initCards } from './cards.js';
 import { IMAGERY } from './basemap.js';
 import { LIVE } from './live.js';
 import { currentAOI } from './archive.js';
@@ -18,6 +25,14 @@ import { initLamps, setLamp, bootLine, bootDone } from './hud.js';
 import { getJSON, toast } from './util.js';
 
 // ---------------------------------------------------------------- shareable view state in the URL hash
+
+/** A focus area in the address: "lon,lat;lon,lat;..." */
+function ringOf(text) {
+  if (!text) return null;
+  const pts = text.split(';').map((p) => p.split(',').map(Number));
+  if (pts.length < 4 || !pts.every((p) => p.length === 2 && p.every(Number.isFinite))) return null;
+  return pts;
+}
 
 function readHash() {
   const q = new URLSearchParams(location.hash.slice(1));
@@ -28,7 +43,7 @@ function readHash() {
   };
   const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(q.get(k) || '') ? q.get(k) : null);
   return {
-    ll: nums('ll', 2), z: nums('z', 1), tgt: nums('tgt', 2), c: q.get('c'), bm: q.get('bm'),
+    ll: nums('ll', 2), z: nums('z', 1), tgt: nums('tgt', 2), c: q.get('c'), bm: q.get('bm'), area: ringOf(q.get('area')),
     past: nums('past', 1), ahead: nums('ahead', 1), from: day('from'), to: day('to'), fire: q.get('fire'), ais: q.get('ais'),
   };
 }
@@ -43,6 +58,7 @@ function writeHash() {
     q.set('z', map.getZoom().toFixed(2));
     if (S.active) q.set('c', S.active);
     if (S.target) q.set('tgt', `${S.target[0]},${S.target[1]}`);
+    if (S.targetArea) q.set('area', S.targetArea.map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join(';'));
     if (S.basemap === 'imagery') q.set('bm', S.imagery);
     if (S.basemap === 'live') q.set('bm', `live-${S.live}`);
     if (firms.on) q.set('fire', firms.src === 'all' ? firms.win : `${firms.win}-${firms.src}`);
@@ -89,8 +105,15 @@ async function boot() {
   installProtocol();
   initFirms();
   initAis();
+  initShips();
+  initBurns();
+  initCcd();
+  initDraw();
+  initAnnotations();
   initUI();
   initIntel();
+  initCards();
+  initLayers();
 
   on('results', () => { plotFootprints(); plotHighlights(); });
   on('selected', plotHighlights);
@@ -116,7 +139,7 @@ async function boot() {
     if (['24h', '48h', '7d'].includes(win)) setFirms({ on: true, win, src: ['viirs', 'modis'].includes(src) ? src : 'all' });
   }
   if (hash.ais) setAis({ on: true, ships: hash.ais.includes('s'), cov: hash.ais.includes('c') });
-  if (hash.tgt) { S.target = hash.tgt; S.aoiMode = 'target'; emit('aoi'); }
+  if (hash.tgt) { S.target = hash.tgt; S.aoiMode = 'target'; if (hash.area) S.targetArea = hash.area; emit('aoi'); }
   if (hash.c && S.cons.has(hash.c)) setActive(hash.c);
 
   bootLine('BOARD LIVE', 'ok');

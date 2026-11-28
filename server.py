@@ -15,6 +15,7 @@ small JSON API that does the things a browser cannot do politely or at all:
   /api/intel      Telegram channel monitor: posts placed on the map (see intel.py)
   /api/ais        live ship positions from several free AIS feeds (see ais.py)
   /api/opendata   open high-resolution imagery releases over an area (see opendata.py)
+  /api/nisar      windows of NISAR geocoded SLCs for coherent change detection (see nisar.py)
 
 Run:  python3 server.py [--port 8642] [--host 127.0.0.1]
 """
@@ -41,6 +42,7 @@ from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import ais
+import nisar
 import intel
 import opendata
 
@@ -111,6 +113,11 @@ def http_open(url, timeout=60):
 def http_get(url, timeout=60):
     with http_open(url, timeout) as r:
         return r.read()
+
+
+def h5lite_errors():
+    import h5lite
+    return (h5lite.H5Error, KeyError)
 
 
 def log(*a):
@@ -542,6 +549,7 @@ def geo_times():
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
 INTEL = None            # intel.Intel, created in main()
 AIS = None              # ais.AIS, created in main()
+NISAR = None            # nisar.Nisar, created in main()
 OPENDATA = None         # opendata.OpenData, created in main()
 
 
@@ -633,16 +641,16 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.same_site() or "application/json" not in self.headers.get("Content-Type", ""):
                 return self.send_json({"error": "forbidden"}, 403)
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 < length < 4096:
+            if not 0 < length < 16384:
                 raise ValueError("bad request")
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise ValueError("bad request")
             if url.path == "/api/ais":
-                if body.get("action") != "stop":
-                    raise ValueError("unknown action")
-                AIS.stop()
-                return self.send_json({"ok": True})
+                if body.get("action") == "stop":
+                    AIS.stop()
+                    return self.send_json({"ok": True})
+                return self.send_json(AIS.area_command(body))
             return self.send_json(INTEL.command(body))
         except (ValueError, KeyError, TypeError) as e:
             return self.send_json({"error": str(e) or "bad request"}, 400)
@@ -671,6 +679,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(AIS.ship(int(q.get("mmsi", "0"))))
                 if url.path == "/api/ais/coverage":
                     return self.send_json(AIS.coverage())
+                if url.path == "/api/ais/areas":
+                    return self.send_json(AIS.areas())
                 box = view = None
                 for name in ("bbox", "view"):
                     if name in q:
@@ -681,9 +691,41 @@ class Handler(SimpleHTTPRequestHandler):
                             box = vals
                         else:
                             view = vals
+                if url.path == "/api/ais/at":
+                    if not box:
+                        raise ValueError("bbox is required")
+                    return self.send_json(AIS.at(float(q.get("t", "0")) / 1000, box, min(3600, max(300, int(q.get("win", "1800"))))))
                 if q.get("meta"):
                     return self.send_json(AIS.meta(box, view))
                 return self.send_bytes(AIS.geojson(box, view), "application/geo+json")
+            if url.path.startswith("/api/nisar/"):
+                if not self.same_site():
+                    return self.send_json({"error": "forbidden"}, 403)
+                try:
+                    if url.path == "/api/nisar/status":
+                        return self.send_json(NISAR.status())
+                    if url.path == "/api/nisar/inspect":
+                        return self.send_json(NISAR.inspect(q.get("url", "")))
+                    if url.path == "/api/nisar/window":
+                        pol = q.get("pol", "HH")
+                        if pol not in ("HH", "HV", "VH", "VV"):
+                            raise ValueError("pol must be HH, HV, VH or VV")
+                        if "grid" in q:
+                            g = [float(v) for v in q["grid"].split(",")]
+                            if len(g) != 4:
+                                raise ValueError("grid must be x0,y0,cols,rows")
+                            body = NISAR.window(q.get("url", ""), pol, grid=g, epsg=q.get("epsg"))
+                        else:
+                            b = [float(v) for v in q.get("bbox", "").split(",")]
+                            if len(b) != 4 or not all(math.isfinite(v) for v in b):
+                                raise ValueError("bbox must be west,south,east,north")
+                            body = NISAR.window(q.get("url", ""), pol, bbox=b)
+                        return self.send_bytes(body, "application/octet-stream")
+                except nisar.NisarError as e:
+                    return self.send_json({"error": str(e)}, 502)
+                except (h5lite_errors()) as e:
+                    return self.send_json({"error": "CANNOT READ THIS PRODUCT: %s" % e}, 502)
+                return self.send_json({"error": "not found"}, 404)
             if url.path == "/api/status":
                 tle = os.path.join(CACHE, "tle-active.txt")
                 return self.send_json({
@@ -753,9 +795,10 @@ def main():
     ap.add_argument("--intel-budget", type=float, default=0.65, metavar="USD",
                     help="default daily spending cap for Intel place extraction (default: 0.65)")
     args = ap.parse_args()
-    global INTEL, AIS, OPENDATA
+    global INTEL, AIS, OPENDATA, NISAR
     INTEL = intel.Intel(ROOT, CACHE, http_get, log, ssl_context=SSL_CTX, daily_budget=args.intel_budget)
     AIS = ais.AIS(ROOT, log, ssl_context=SSL_CTX)
+    NISAR = nisar.Nisar(SSL_CTX, log)
     OPENDATA = opendata.OpenData(CACHE, http_get, log)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True

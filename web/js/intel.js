@@ -166,8 +166,21 @@ function rebuild() {
   setData('cy-intel-rings', rings);
 }
 
+let markersHidden = false;          // hidden from the Layers tab, while the monitor keeps running
+
 function setVisible(v) {
-  for (const id of ['cy-intel', 'cy-intel-ring', 'cy-intel-ring-fill', 'cy-intel-pulse']) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
+  for (const id of ['cy-intel', 'cy-intel-ring', 'cy-intel-ring-fill', 'cy-intel-pulse']) map.setLayoutProperty(id, 'visibility', v && !markersHidden ? 'visible' : 'none');
+}
+
+/** For the Layers tab: what the Intel markers show, and whether they are hidden. */
+export function intelLayerInfo() {
+  return { on: intel.on, places: sites.size, posts: intel.posts.size, hidden: markersHidden };
+}
+
+export function setIntelMarkers(show) {
+  markersHidden = !show;
+  setVisible(intel.on);
+  emit('intel');
 }
 
 function merge(res) {
@@ -648,8 +661,8 @@ export async function openGroups() {
   box.querySelector('.g-actions .primary').focus();
 }
 
-function showTab(which) {
-  for (const t of ['assets', 'intel']) {
+export function showTab(which) {
+  for (const t of ['assets', 'intel', 'layers']) {
     $(`#tab-${t}`).classList.toggle('on', t === which);
     $(`#pane-${t}`).hidden = t !== which;
   }

@@ -112,7 +112,7 @@ function addBoardLayers() {
 
   src('cy-aoi');
   map.addLayer({ id: 'cy-aoi', type: 'line', source: 'cy-aoi',
-    paint: { 'line-color': INK.amber, 'line-width': 1, 'line-dasharray': [2, 2], 'line-opacity': 0.9 } }, ANCHOR_OVERLAY);
+    paint: { 'line-color': INK.amber, 'line-width': ['case', ['has', 'focus'], 2, 1], 'line-dasharray': [2, 2], 'line-opacity': 0.9 } }, ANCHOR_OVERLAY);
 
   // --- above everything
   src('cy-hl');

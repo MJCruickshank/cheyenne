@@ -7,6 +7,7 @@ import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setTarget } from './mission.js';
 import { setLamp, placePicker, closePicker } from './hud.js';
 import { $, h, getJSON, stamp, fmtPos, toast, clamp, wrapLon } from './util.js';
+import { drawPolygon, ringBox, ringAreaKm2 } from './draw.js';
 
 const REFRESH_MS = 10000;
 const COVERAGE_REFRESH_MS = 120000;
@@ -159,6 +160,7 @@ function addLayers() {
 
 function applyVisibility() {
   const vis = (v) => (v ? 'visible' : 'none');
+  if (map.getLayer('cy-ais-rec')) map.setLayoutProperty('cy-ais-rec', 'visibility', vis(ais.on));
   map.setLayoutProperty('cy-ais', 'visibility', vis(ais.on && ais.ships));
   map.setLayoutProperty('cy-ais-dot', 'visibility', vis(ais.on && ais.ships));
   map.setLayoutProperty('cy-ais-cov', 'visibility', vis(ais.on && ais.cov));
@@ -380,6 +382,82 @@ function statusLine() {
   return lines;
 }
 
+// ---------------------------------------------------------------- recording areas
+
+let rec = null;                  // /api/ais/areas: recording areas and archive size
+
+/** Recording areas as outlines on the globe (while the AIS layer is on). */
+function plotAreas() {
+  if (!map.getSource('cy-ais-rec')) {
+    map.addSource('cy-ais-rec', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'cy-ais-rec', type: 'line', source: 'cy-ais-rec', layout: { visibility: ais.on ? 'visible' : 'none' },
+      paint: { 'line-color': '#5ac8fa', 'line-width': 1.2, 'line-dasharray': [5, 3], 'line-opacity': 0.75 } }, ANCHOR_OVERLAY);
+  }
+  setData('cy-ais-rec', (rec ? rec.areas : []).map((a) => ({ type: 'Feature', properties: { name: a.name },
+    geometry: { type: 'Polygon', coordinates: [a.poly || [[a.w, a.s], [a.e, a.s], [a.e, a.n], [a.w, a.n], [a.w, a.s]]] } })));
+}
+
+async function loadAreas() {
+  try {
+    const res = await getJSON('/api/ais/areas');
+    rec = res && Array.isArray(res.areas) ? res : null;           // an older server answers with ships instead
+  } catch { rec = null; }
+  plotAreas();
+  render();
+}
+
+async function areaCommand(body, done) {
+  try {
+    const res = await getJSON('/api/ais', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res || !Array.isArray(res.areas)) throw new Error('the server is out of date: restart it (./run.sh) to record AIS');
+    rec = res;
+    if (done) toast(done);
+  } catch (e) { toast(e.message.toUpperCase(), true, 5000); }
+  plotAreas();
+  render();
+}
+
+function recordView() {
+  const [w, s, e, n] = visibleArea();
+  if (!(e > w) || (e - w) * (n - s) > (rec ? rec.maxSqDeg : 30)) {
+    toast(`ZOOM IN TO RECORD: AT MOST ${rec ? rec.maxSqDeg : 30} SQUARE DEGREES (ABOUT 600 KM ACROSS)`, true, 5000);
+    return;
+  }
+  const name = prompt('Name for this recording area', fmtPos([(w + e) / 2, (s + n) / 2], 1));
+  if (name === null) return;
+  areaCommand({ action: 'area-add', name, bbox: [w, s, e, n] }, 'RECORDING AIS IN THIS AREA');
+}
+
+async function recordDrawn() {
+  const max = rec ? rec.maxSqDeg : 30;
+  const ring = await drawPolygon('AIS RECORDING AREA', 600);
+  if (!ring) return;
+  const [w, s, e, n] = ringBox(ring);
+  if ((e - w) * (n - s) > max) { toast(`TOO LARGE: THE AREA'S BOUNDING BOX MUST BE AT MOST ${max} SQUARE DEGREES`, true, 5000); return; }
+  const name = prompt('Name for this recording area', `${fmtPos([(w + e) / 2, (s + n) / 2], 1)} (${Math.round(ringAreaKm2(ring)).toLocaleString('en')} KM²)`);
+  if (name === null) return;
+  areaCommand({ action: 'area-add', name, poly: ring }, 'RECORDING AIS IN THE DRAWN AREA');
+}
+
+function recordingBlock() {
+  const areas = rec ? rec.areas : [];
+  const mb = rec ? (rec.bytes / 1e6).toFixed(rec.bytes < 1e7 ? 1 : 0) : '0';
+  return h('div', { class: 'ais-rec' },
+    h('div', { class: 'grp-head' }, h('b', null, 'RECORDING'),
+      h('span', { class: rec && rec.receiving ? 'amber' : '' }, areas.length ? `${rec.receiving ? 'RECEIVING' : 'WAITING'}  ${rec.points.toLocaleString('en')} PTS  ${mb} MB` : 'OFF')),
+    areas.map((a) => h('div', { class: 'rec-area', title: `${a.w.toFixed(2)}, ${a.s.toFixed(2)} to ${a.e.toFixed(2)}, ${a.n.toFixed(2)}. Since ${stamp(a.created)}` },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); map.fitBounds([[a.w, a.s], [a.e, a.n]], { padding: 40, duration: 1200 }); } }, a.name),
+      h('span', { class: 'ct' + (a.shipsHour ? '' : ' amber'), title: a.shipsHour ? 'Ships reported in this area in the last hour' : 'No ship has reported here in the last hour: the running feeds may not cover this area' },
+        a.shipsHour ? `${a.shipsHour} SHIPS / H` : 'NO REPORTS / H'),
+      h('button', { class: 'x', title: 'Stop recording here (the points already saved are kept until they expire)', onclick: () => {
+        if (confirm(`Stop recording AIS in ${a.name}?`)) areaCommand({ action: 'area-remove', id: a.id }, 'RECORDING STOPPED');
+      } }, 'X'))),
+    h('div', { class: 'btnrow' },
+      h('button', { title: 'Keep receiving AIS in the visible area, even with no browser open, and keep it for a week', onclick: recordView }, 'RECORD VIEW'),
+      h('button', { title: 'Draw the area to record on the globe', onclick: recordDrawn }, 'DRAW AREA')),
+    h('div', { class: 'ov-note' }, `RECORDED AIS IS KEPT ${rec ? rec.retainDays : 7} DAYS, SO SENTINEL-1 SHIP DETECTIONS CAN BE COMPARED WITH IT. THE FEEDS STAY ON WHILE ANY AREA IS RECORDING.`));
+}
+
 function render() {
   const el = $('#ais-block');
   if (!el) return;
@@ -401,13 +479,17 @@ function render() {
           class: ais.hidden.has(k) ? 'off' : '', title: `${label}. Click to ${ais.hidden.has(k) ? 'show' : 'hide'}.`,
           onclick: () => { if (ais.hidden.has(k)) ais.hidden.delete(k); else ais.hidden.add(k); applyVisibility(); render(); },
         }, h('img', { src: iconUrl[k], alt: label, style: { width: '16px', height: '16px' } }))))),
-      statusLine()) : '',
+      statusLine(), recordingBlock())
+      : rec && rec.areas.length ? h('div', { class: 'ov-body' }, h('div', { class: 'ov-note amber' }, `RECORDING AIS IN ${rec.areas.length} AREA${rec.areas.length > 1 ? 'S' : ''} (${rec.points.toLocaleString('en')} POINTS)`)) : '',
   );
 }
 
 export function initAis() {
   addLayers();
   render();
+  loadAreas();
+  setInterval(() => { if (ais.on || (rec && rec.areas.length)) loadAreas(); }, 60000);
+  document.addEventListener('ais-areas', loadAreas);
   map.on('moveend', () => {
     if (!ais.on || !ais.ships) return;
     clearTimeout(moveTimer);

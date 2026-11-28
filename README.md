@@ -5,8 +5,11 @@ crises and natural disasters. An interactive globe shows where imaging satellite
 what they have already imaged over a place, and what they are scheduled to image next. Free
 imagery, from Sentinel and Landsat to the sub-metre disaster releases of Vantor and Planet, can be
 drawn on the globe, turned into a time-lapse or saved to disk, and live fire detections, ship
-positions, weather imagery and Telegram reports can be laid over the same map. Any report on the
-map, or any pair of images, can be turned into a card ready to post on social media.
+positions, weather imagery and Telegram reports can be laid over the same map. Ships can be found
+in Sentinel-1 radar images and compared with AIS from the moment of the pass, to point out vessels
+that were not broadcasting, and burnt ground can be mapped from Sentinel-2 and followed through
+several dates. The map, any report on it, or any pair of images can be turned into a
+card ready to post on social media.
 
 ![The board with Sentinel-2 selected: ground tracks, sensor swaths and the week's planned acquisitions](docs/screenshots/overview.png)
 
@@ -38,8 +41,22 @@ and the core features need no accounts or API keys.
   at full resolution.
 - **Time-lapse GIFs.** An animated GIF of one place through every Sentinel-2, Sentinel-1, Landsat
   or NISAR scene in the search window, one frame per date, stamped with date, sensor and credit.
-- **Share cards.** PNG images for social media in the board's own style: an Intel report on the
-  map with whatever imagery, fire detections and ships are drawn there, or a before / after pair
+- **NISAR coherent change detection.** Maps where the ground was disturbed between two NISAR radar
+  passes (vehicles, digging, demolition, cratering, fire, flooding) from the coherence of NISAR's
+  geocoded SLC products, with an optional earlier reference pass to separate change from ground
+  that is never coherent. Needs a free NASA Earthdata login.
+- **Ship detection and dark vessels.** Finds ships in Sentinel-1 radar scenes over open water,
+  compares them with AIS recorded at the moment of the pass, and marks detections no AIS ship
+  accounts for as dark-vessel candidates. Objects seen at the same spot on earlier passes are set
+  aside as probable fixed structures. The search area can be a square, a polygon drawn on the map,
+  or the whole scene.
+- **Burn scars.** Maps burnt ground from Sentinel-2 by comparing a baseline date with several later
+  ones, showing when each patch burnt (or how severely), with the burnt area by date, over an area
+  or a whole 110 km tile.
+- **Active processes.** Long analyses run in the background, each with progress and a cancel button
+  in a bar above the timeline, whichever panel is open.
+- **Share cards.** PNG images for social media in the board's own style: the current map view with
+  its scenes, overlays and ship detections; an Intel report on the map; or a before / after pair
   of scenes (from any fleets) with their dates and sensors. Three sizes, with suggested post text.
 - **Future passes.** ESA's published acquisition plans for Sentinel-1 and Sentinel-2, and
   predicted passes for every other fleet, computed from current orbits and sensor geometry.
@@ -53,14 +70,18 @@ and the core features need no accounts or API keys.
   48 hours or 7 days.
 - **Ship tracking.** Live AIS positions merged from four free feeds (aisstream.io, Fintraffic,
   Open Waters and Pelyr), coloured by ship type, with each ship's details and recent track, and a
-  map of where free AIS coverage actually exists.
+  map of where free AIS coverage actually exists. Recording areas keep a week of AIS on disk for
+  comparison with satellite images.
 - **Live weather view.** The newest full-disc imagery from the geostationary weather satellites,
   draped on the globe and refreshed every five minutes.
 - **Basemaps.** A vector board, or the Esri World Imagery satellite mosaic.
 - **Intel.** Follows public Telegram channels, places each post on the map with an icon for the
   kind of event, and raises an alert when a new located report arrives. Ten ready-made groups of
   ten channels cover the main regions of conflict and crisis, plus cyber security.
-- **Shareable views.** The address bar records the view, fleet, focus point and time window.
+- **Layers and map tools.** A Layers tab lists everything on the map, each removable on its own or
+  all at once. Right-click the globe to set a focus point or draw a focus area, measure distances
+  with the ruler, or add notes, lines, arrows and outlines.
+- **Shareable views.** The address bar records the view, fleet, focus point or area, and time window.
 
 | | |
 | --- | --- |
@@ -97,12 +118,20 @@ Options:
 
 ### Optional extras
 
-The core board works with Python alone. Two features need a Python package and a free account:
+The core board works with Python alone. Two features need a Python package and a free account, and
+NISAR coherent change detection needs a free account only:
 
 | Feature | Package | Account |
 | --- | --- | --- |
 | AIS ship tracking | `websockets` (every feed except Fintraffic, which works without it) | None for Fintraffic and Open Waters. Optional free keys for the other feeds (below) |
 | Intel place extraction | `anthropic` | An Anthropic API login (`ant auth login`) or `ANTHROPIC_API_KEY` |
+| NISAR coherent change detection | None | A free [NASA Earthdata](https://urs.earthdata.nasa.gov) login, as a token in `EARTHDATA_TOKEN` (below) |
+
+For NISAR coherent change detection: register at [urs.earthdata.nasa.gov](https://urs.earthdata.nasa.gov),
+log in once at [search.asf.alaska.edu](https://search.asf.alaska.edu) to approve the Alaska Satellite
+Facility's access, then use **Generate Token** on your Earthdata profile page and store it as
+`EARTHDATA_TOKEN` like the keys below. Tokens last 60 days; generate a new one when the board says
+Earthdata refused it.
 
 AIS keys, all optional, read from environment variables when the server starts:
 
@@ -138,9 +167,12 @@ coordinates are placed on the map.
 1. **Pick a fleet.** The left panel lists every tracked fleet. The coloured lamp shows or hides a
    fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
    drawn and the mission panel opens on the right.
-2. **Choose an area.** A scan covers the current view once you have zoomed in, or a fixed focus
-   point. Set one with `DESIGNATE` and a click on the globe, or type a place name or `lat, lon`
-   into `LOCATE`.
+2. **Choose an area.** A scan covers the current view once you have zoomed in, or the focus: a
+   point or a drawn area. Right-click the globe and choose `SET FOCUS POINT HERE` or
+   `DRAW FOCUS AREA FROM HERE`, or use `POINT` and `AREA` in the scan panel. `LOCATE` finds a place
+   name or `lat, lon`. A focus area is searched as a polygon (Sentinel, Landsat and NISAR) or by its
+   bounding box (free releases and tasking plans), and ship detection and burn mapping offer it as
+   their area.
 3. **Scan.** For Sentinel-2, Sentinel-1, Landsat 8/9 and NISAR the scan lists scenes already
    acquired in the lookback window (or an explicit date range) under `ACQUIRED`, and upcoming passes
    under `TASKING`. For the Vantor and Planet fleets, `ACQUIRED` lists their free releases from all
@@ -159,8 +191,45 @@ coordinates are placed on the map.
    keeps it. NISAR frames are cut from each product's browse image (about 120 m per pixel, about
    4 MB to fetch each), so a 10 km or wider radius works best, and brightness varies between dates
    because each browse image is contrast-stretched on its own.
-7. **Make a share card.** `SHARE CARD` on an Intel report, or the `BEFORE / AFTER` section under
-   the scan results, makes a PNG for social media. See [Share cards](#share-cards).
+7. **Make a share card.** `CARD` in the top bar (the current view), `SHARE CARD` on an Intel
+   report, or the `BEFORE / AFTER` section under the scan results makes a PNG for social media. See
+   [Share cards](#share-cards).
+8. **Find ships.** In a Sentinel-1 scene's detail, `DETECT SHIPS` searches the open water around
+   the focus point, or inside a polygon you draw, and compares what it finds with recorded AIS. See
+   [Ship detection and dark vessels](#ship-detection-and-dark-vessels).
+9. **Map burn scars.** After a Sentinel-2 scan, the `BURN SCARS` section compares a baseline date
+   with later ones over a square, a drawn polygon or a whole tile. See [Burn scars](#burn-scars).
+10. **Detect change with NISAR.** After a NISAR scan, the `COHERENT CHANGE` section compares two or
+    three passes. See [NISAR coherent change detection](#nisar-coherent-change-detection).
+11. **Watch long jobs.** Ship detection, burn mapping, time-lapses and coherent change detection
+    show their progress in the `ACTIVE PROCESSES` bar above the timeline, where each can be
+    cancelled; a finished job stays there briefly with its result.
+
+**Drawing.** Focus areas, drawn search areas, the ruler and annotations are all drawn the same way:
+click on the globe to add points. Double-click, press Enter or (for an area) click the first point
+to finish; Backspace removes the last point and Escape cancels. The bar at the top shows the size,
+or for lines the length and bearing, as you go.
+
+### Layers, focus and map tools
+
+![The Layers tab listing a focus area, scan footprints, a Sentinel-2 scene, FIRMS, satellite tracks and four annotations over Suez](docs/screenshots/layers.png)
+
+- **Layers tab.** The third tab of the left panel lists everything drawn on the map, grouped as
+  focus, scan, imagery, analysis (ship detection, burn scars), overlays (FIRMS, AIS, Intel,
+  satellite tracks) and annotations. Click a name to go to it; `X` removes it.
+  `CLEAR ALL LAYERS` removes everything except annotations, which have their own `CLEAR`. Intel
+  markers can be hidden here while the monitor keeps running. The tab's counter shows how many
+  layers are on the map.
+- **Right-click menu.** Right-click (or Ctrl-click) the globe for: set the focus point here, draw a
+  focus area from here, clear the focus, measure from here, a note, line, arrow or outline from
+  here, copy the coordinates, and zoom in. A right-drag still rotates the globe.
+- **Ruler.** `RULER` in the top bar (or the menu) measures along one or more legs, following great
+  circles, with each leg's length and bearing and the total in kilometres and nautical miles.
+  Measurements stay on the map until removed.
+- **Annotations.** `NOTE`, `LINE`, `ARROW` and `OUTLINE` (in the Layers tab or the menu) draw in
+  the chosen colour. Click one to edit its text or colour, see its length or area, copy it as
+  GeoJSON, or delete it. Annotations are saved in this browser, appear on share cards (which list
+  measurements), and can be exported and imported as GeoJSON from the Layers tab.
 
 Other controls:
 
@@ -180,6 +249,10 @@ Other controls:
 
 Cards are PNG images drawn in the board's own style, for posting on social media.
 
+- **Map card.** `CARD` in the top bar captures the middle of the board as it is drawn now, beside
+  a panel listing what is on it: the rendered scenes, fire detections, ships, Intel reports,
+  ship-detection results, burn scars and NISAR coherent change, with the view's centre and width. With ship detections on the map, the
+  card shows the counts in large figures and a key to the colours.
 - **Alert card.** `SHARE CARD` on a placed Intel report captures the board around it as it is
   drawn now, so switch on FIRMS or AIS, or render a scene, first to include them. Beside the map go
   the report text, source, time and place, counts of the fire detections, ships and other reports
@@ -198,6 +271,132 @@ Cards are PNG images drawn in the board's own style, for posting on social media
   where the browser offers it, `SHARE…` send it on.
 - **Credits and licences.** Every card credits its data along the bottom. Cards that include
   Vantor, Maxar or Planet imagery also say that it is licensed for non-commercial use only.
+
+### Ship detection and dark vessels
+
+![Sentinel-1 ship detection in Suez Bay: 96 objects found in the anchorage; with no AIS recorded at the pass, open-water detections are marked not compared and those by the shore near shore](docs/screenshots/ship-detection.png)
+
+Open a Sentinel-1 scene (`IW` mode) and use the `SHIP DETECTION` section:
+
+- **Area and settings.** The search covers 10, 20 or 40 km square around the focus point (or the
+  middle of the view), `DRAWN`: a polygon up to 50 km across, so a harbour mouth, a shipping lane or
+  an anchorage can be searched without the land around it, or `FULL SCENE`: the whole footprint
+  of about 250 × 170 km. `SENSITIVITY` trades missed ships against false alarms. `FIXED` also
+  searches up to two earlier passes from the scan results.
+- **Full scenes.** A whole scene is searched in pieces, two at a time, at `10 M` (full detail, up
+  to about 2.5 GB) or `20 M` (a quarter of the data, averaged as radar power; ships under about
+  40 m are often missed). A coarse land map is read first, so pieces that are all land are skipped
+  without fetching their radar: a coastal scene over the Gulf of Suez took under two minutes at
+  20 m. The board asks before any search of more than about 400 MB.
+- **How ships are found.** The co-polarised backscatter is fetched at its full 10 m resolution from
+  the Planetary Computer, and ESA WorldCover marks the land. Only open water at least 60 m from the
+  shore is searched. Sea clutter is estimated locally, and groups of pixels far brighter than the
+  sea around them become detections, each with a rough length. A 20 km square takes about 25 MB
+  and 15 to 40 seconds per pass.
+- **How detections are classed.** Each is compared with where AIS ships said they were at the
+  moment of the pass, allowing for the radar displacement of moving ships (about 120 m for each
+  metre per second of speed towards or away from the satellite):
+
+  | Class | Meaning |
+  | --- | --- |
+  | `AIS MATCH` | An AIS ship reported being here |
+  | `DARK CANDIDATE` | No AIS ship accounts for it, although AIS was being received here at the time |
+  | `NEAR SHORE` | Unmatched, but within 150 m of land: often a pier, breakwater or moored craft |
+  | `PERSISTENT` | Unmatched, and found at the same spot on every earlier pass: probably a platform, turbine or ship at long-term anchor |
+  | `NOT COMPARED` | No AIS was recorded here at the time, so it could not be checked |
+  | `AIS, NO RADAR RETURN` | An AIS ship over the searched water with no detection: usually a small craft; for a large ship, check for a false (spoofed) position |
+
+- **Results.** Detections appear on the globe and in a list (dark candidates first); click one for
+  its size, brightness, the matched ship and whether it was seen on earlier passes. `SAVE GEOJSON`
+  exports them, and `SHARE CARD` makes a map card.
+
+**Recording AIS for comparison.** Free AIS feeds are live only, and Sentinel-1 scenes reach the
+archive 6 to 12 hours after the pass, so there is no AIS to compare with unless this board
+recorded it. Use `RECORD VIEW` or `DRAW AREA` in the AIS panel, or `RECORD AIS HERE` after a detection.
+While any area is recording, the server keeps the feeds running with no browser open and keeps a
+week of positions on disk. The `TASKING` tab lists the next Sentinel-1 passes. The board only
+compares a pass with AIS if at least two ships reported in the recording area within 30 minutes of
+it, so a recording area that the running feeds do not reach is not mistaken for an empty sea.
+
+Detections are leads, not findings. A dark candidate may be a ship with AIS switched off or
+spoofed, a ship the feeds did not hear, or something that is not a ship (a wreck, a buoy, ice,
+breaking waves or a radar artefact). Ships under about 15 m, and ships alongside a quay, are
+usually missed, and lengths are rough. AIS coverage is the main limit: with free feeds it is good
+off Europe and North America and thin or absent in much of the world (see [AIS](#ais-ship-tracking)).
+
+### Burn scars
+
+![Burn scars on Flinders Island, Tasmania, in November 2026: patches first seen burnt on 24 November, inside a drawn polygon](docs/screenshots/burn-scars.png)
+
+After a Sentinel-2 scan, the `BURN SCARS` section maps burnt ground and follows it through time:
+
+- **Area.** 10, 20 or 50 km square around the focus point (or the middle of the view), a `DRAWN`
+  polygon up to 60 km across, or `FULL TILE`: the whole 110 km Sentinel-2 tile under the focus or
+  the middle of the view. Areas up to about 40 km are mapped at 20 m pixels, larger ones a little
+  coarser, and a full tile at 40 m (about 0.5 GB for five dates, a minute or two). A full tile
+  covers that tile only: a fire across a tile edge is cut at the edge, so use a drawn area there.
+- **Dates.** Tick the dates to compare, up to eight. The earliest ticked date is the baseline,
+  before the fire; each later date is compared with it. By default the board ticks the clearest
+  early date, the newest reasonably clear one and the clearest dates in between. The cloud figure
+  in the list is for the whole scene.
+- **Method.** For each date the near-infrared (B08) and shortwave-infrared (B12) bands are fetched
+  as raw reflectance, and Sentinel-2's own scene classification masks cloud, cloud shadow (with a
+  40 m margin), water and snow. The Normalized Burn Ratio, NBR = (B08 − B12) / (B08 + B12), falls
+  sharply when vegetation burns. A pixel counts as burnt when its drop from the baseline (dNBR)
+  passes the threshold and the ground afterwards is dark and has a low NBR, as charred ground is.
+  That second test keeps out most fields that were harvested or dried out between the dates.
+  Patches under half a hectare are dropped.
+
+  | Sensitivity | dNBR at least | Use |
+  | --- | --- | --- |
+  | `STRICT` | 0.44 | Moderate-high severity and above; fewest false alarms |
+  | `NORMAL` | 0.27 | Moderate-low severity and above |
+  | `LENIENT` | 0.10 | Includes low severity; also catches more harvested or cleared fields |
+
+- **Results.** The burn map is drawn on the globe, coloured by the date each patch was first seen
+  burnt or, with `COLOUR BY` `SEVERITY`, by the USGS dNBR severity classes. A chart and table give
+  the new and total burnt area for each date and how much of the land was clear of cloud. A burn
+  hidden by cloud on one date appears on the next clear one, and dates with less than half the
+  land clear are marked. `SAVE CSV` exports the figures and `SHARE CARD` makes a map card.
+
+A 20 km square takes 10 to 30 seconds per date and about 10 MB per Sentinel-2 tile. Check results
+against the imagery itself (the `SHORTWAVE INFRARED` and `NBR BURN RATIO` visualisations show burn
+scars clearly) and against FIRMS detections.
+
+### NISAR coherent change detection
+
+![Map card of NISAR coherent change in Kyiv: coherence loss in red over part of the Ukrplastik factory between passes on 10 and 22 November 2026, which bracket the strike reported there on 17 November](docs/screenshots/ccd-kyiv.png)
+
+*Coherence loss over part of the Ukrplastik factory in Kyiv between NISAR passes on 10 and 22
+November 2026, with a 29 October to 10 November reference pair. News reports put a strike on the
+site on 17 November.*
+
+After a NISAR scan, the `COHERENT CHANGE` section compares NISAR passes over the focus or the
+middle of the view.
+
+- **What it shows.** Coherence measures how much the radar "texture" (phase) of the ground stayed
+  the same between two dates, from 0 to 1. Buildings, roads and bare ground stay coherent for months;
+  anything that disturbs the surface (vehicles, digging, demolition, cratering, ploughing, fire,
+  flooding) destroys coherence, often where nothing can be seen in the imagery.
+- **Scenes.** The section finds NISAR geocoded SLC (GSLC) scenes for the scan area and its lookback
+  (at least 60 days), grouped by track and frame: only scenes from one track and frame share a
+  grid and can be compared. Pick `AFTER`, `BEFORE` and optionally an earlier `REFERENCE`; by
+  default the newest three. Choose the polarisation (HH where available) and the area: 5, 10 or
+  20 km square, or the focus area up to 30 km across.
+- **Two scenes.** The map shows their coherence. Low coherence marks change, but also water,
+  forests and fields, which never stay coherent for long.
+- **With a reference.** The reference and before scenes show what is normally coherent. Coherence
+  loss is ground that was coherent then (0.5 or more) and dropped by at least 0.3 between before
+  and after: the classic coherent change detection product, drawn in red. `SHOW` switches between
+  the loss, the before/after coherence and the reference coherence.
+- **How.** Each GSLC product is an HDF5 file of 12 to 13 GB on NASA Earthdata. The server reads
+  only the compressed blocks covering the area (roughly 20 to 100 MB a scene) over HTTP range
+  requests, with its own small HDF5 reader, and the browser computes coherence over a window of
+  about 50 to 70 m. Calm water, radar shadow and pixels without data are left out.
+- **Access.** Needs `EARTHDATA_TOKEN` (see [Optional extras](#optional-extras)). Without it the
+  section lists the scenes but cannot read them.
+
+`SAVE PNG` saves the overlay and `SHARE CARD` makes a map card.
 
 ### Free releases and NISAR
 
@@ -264,6 +463,11 @@ the middle of the screen. The panel says when that is happening.
   becomes more reliable the longer you run it. Places covered only by a view-following feed show up
   once you have looked at them.
 - **Filters.** `MOVING` hides ships at anchor or moored; the type icons hide or show each type.
+- **Recording areas.** `RECORD VIEW` keeps the feeds running for the visible area, and `DRAW AREA`
+  for a polygon you draw (each up to 30 square degrees of bounding box, 12 areas), even with no browser open, and saves every ship's position there at
+  most once a minute to `data/ais-archive.db`, kept for 7 days. Each area shows how many ships
+  reported in it in the last hour; none means the running feeds do not reach it. Recording is what
+  makes [dark-vessel comparison](#ship-detection-and-dark-vessels) possible.
 
 ![Free AIS coverage recorded over 26 minutes: dense along Europe's coasts, almost none in the Black Sea, Red Sea or Persian Gulf](docs/screenshots/ais-coverage.png)
 
@@ -277,7 +481,8 @@ What to expect:
 - **Positions and identities are self-reported.** GPS jamming and spoofing are common in conflict
   areas, so ships can report false positions. Warships rarely broadcast AIS, and some ships switch
   it off or broadcast a false identity. A ship missing from the map proves nothing.
-- **No history.** The board only knows what it has heard since it was switched on.
+- **No history.** The board only knows what it has heard since it was switched on, plus what its
+  recording areas have saved.
 - **Terms.** None of the feeds offers an uptime guarantee, and aisstream and Pelyr do not allow
   browsers to connect directly, which is why the server merges the data. Open Waters and Pelyr are
   free for personal, non-commercial use only. Pelyr's terms forbid proxying its service to third
@@ -370,6 +575,7 @@ Cost, limits and privacy:
 | Orbital elements | CelesTrak GP data, cached on disk for 3 hours |
 | Acquired scenes, tiles, downloads, time-lapse frames | Microsoft Planetary Computer (Sentinel-2 L2A, Sentinel-1 GRD, Landsat C2 L2) |
 | NISAR | Alaska Satellite Facility DAAC search API (L2 GCOV); browse images (board and time-lapse) free, products need a NASA Earthdata login |
+| NISAR coherent change | NISAR L2 GSLC products from the Alaska Satellite Facility DAAC (NASA Earthdata login), read by range requests |
 | Free very-high-resolution releases | Vantor Open Data Program and Maxar Open Data Program (AWS Open Data), Planet Crisis Response (Source Cooperative); CC BY-NC 4.0 |
 | Tasking plans | ESA Sentinel acquisition plan KML files |
 | Daily global mosaics | NASA GIBS (MODIS, VIIRS) |
@@ -378,6 +584,8 @@ Cost, limits and privacy:
 | Vector basemap | OpenFreeMap (OpenMapTiles schema, OpenStreetMap data) |
 | Imagery basemap | Esri World Imagery |
 | Place search | OpenStreetMap Nominatim |
+| Burn mapping | Sentinel-2 L2A near-infrared (B08), shortwave-infrared (B12) and scene classification (SCL) from the Microsoft Planetary Computer |
+| Ship detection | Sentinel-1 GRD backscatter from the Microsoft Planetary Computer; land mask from ESA WorldCover 2021 (CC BY 4.0) |
 | Ship positions | aisstream.io (free key); Fintraffic Digitraffic (CC BY 4.0, no key); Open Waters AIS, including BarentsWatch and the Norwegian Coastal Administration (NLOD 2.0) and AISHub (no key); Pelyr (free key, Pelyr Data Licence 2.0) |
 | Intel posts | Public Telegram channel previews (`t.me/s/<channel>`) |
 | Intel place names | GeoNames (CC BY 4.0): every place in 35 countries of conflict or crisis, towns over 500 people elsewhere |
@@ -404,6 +612,21 @@ feeds, and full-resolution NISAR products.
 - **Share cards** of Intel reports repeat unverified claims from public channels. The card says so,
   but check a report before sharing it. When the report is off screen, or `MAP` is not
   `AS SHOWN`, the board moves briefly to take the picture and then returns.
+- **NISAR coherent change detection** has been checked on real GSLC products over Kyiv (the
+  example above) and on test files built to the same layout, but not yet over many tracks or
+  product versions. If a product does not read, `/api/nisar/inspect?url=<product URL>` lists its
+  structure. Only UTM grids are supported (not the polar stereographic grids of Greenland and
+  Antarctica). Coherence loss shows that the surface changed, not what changed it: construction,
+  vehicles, ploughing, snow and strikes can all look alike. The change area quoted on a card covers
+  the whole analysis area, not only the part of it in the picture.
+- **Ship detection** runs in the browser on up to 40 × 40 km at a time, or a whole scene. It is a simple
+  adaptive-threshold detector, not a trained model, and has not been validated against known ship
+  positions. Dark candidates depend entirely on AIS recorded by this board at the time of the pass.
+- **Burn mapping** uses a fixed dNBR rule, not a trained model, and has not been validated against
+  official fire perimeters. Burns on land that was already bare, under thick smoke, or in areas
+  under cloud on every date are missed, and flooding or clearing can look like burns.
+- **Annotations** live in this browser's storage, so they are not shared between browsers or
+  machines; export them as GeoJSON to keep or move them.
 - **Local use.** The server has no user accounts or access control. It binds to `127.0.0.1` by
   default; do not expose it to the internet.
 
@@ -413,6 +636,9 @@ feeds, and full-resolution NISAR products.
 server.py              Local server: static files plus /api (TLE cache, plan parser, FIRMS cache, download proxy)
 intel.py               Intel: Telegram reader, post database, gazetteer, place extraction
 ais.py                 AIS: the four ship feeds, merged ship state, tracks and coverage counts
+aisarchive.py          AIS recording areas: a week of positions on disk, queried by time
+nisar.py               NISAR GSLC windows over Earthdata for coherent change detection
+h5lite.py              small read-only HDF5 reader that works over HTTP range requests
 opendata.py            Index of the Vantor, Maxar and Planet free-release catalogues
 run.sh                 Starts the server, using .venv when present
 requirements.txt       Optional packages for the AIS and Intel features
@@ -431,6 +657,13 @@ web/js/                Front end as plain ES modules (no bundler)
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)
   cards.js               share cards: board capture, card drawing, before / after picks, dialog
+  ships.js               Sentinel-1 ship detection, AIS comparison, detection layer and panel
+  ccd.js                 NISAR coherent change detection: scene picks, coherence, overlay and panel
+  jobs.js                the Active Processes bar
+  burns.js               Sentinel-2 burn-scar mapping across dates, overlay, chart and panel
+  draw.js                drawing tool for points, lines and polygons; distance and area helpers
+  layers.js              Layers tab, map tools and the right-click menu
+  annotations.js         notes, lines, arrows, outlines and ruler measurements
 web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, fonts and their licences (no CDN at runtime)
 docs/screenshots/      Images used in this README
 ```
@@ -439,7 +672,7 @@ Created at runtime and ignored by git:
 
 ```
 .cache/                Downloaded elements, plans, fire files, release indexes and the gazetteer (safe to delete)
-data/                  Intel channel list and stored posts; AIS coverage counts
+data/                  Intel channel list and stored posts; AIS coverage counts and recording archive
 .venv/                 Optional Python environment for the AIS and Intel features
 ```
 

@@ -1,5 +1,6 @@
 // SHARE CARDS: PNG images for social media, drawn in the board's own style.
 //
+//  Map card: the board as it is now, with the scenes, overlays and ship detections on it.
 //  Alert card: one Intel report on the map as it stands, with whatever imagery, FIRMS
 //  detections and AIS ships are already on the board, plus the report text.
 //  Before / after card: two acquired scenes of the same area side by side (or stacked),
@@ -8,11 +9,16 @@
 // The map is captured from the board's own canvas, so the card shows exactly what is drawn.
 // Imagery for before / after is fetched afresh at card resolution (see frames.js).
 
-import { S } from './state.js';
+import { S, clock } from './state.js';
 import { map } from './globe.js';
 import { firms } from './firms.js';
 import { ais } from './ais.js';
 import { presetsFor } from './viz.js';
+import { detectionSummary, CLS as SD } from './ships.js';
+import { burnSummary } from './burns.js';
+import { ccdSummary, CCD_COLOURS } from './ccd.js';
+import { notes } from './annotations.js';
+import { lineKm, fmtKm, fmtNm } from './draw.js';
 import { drawScene, creditFor, nonCommercial, boxAround, sameDay, coverage } from './frames.js';
 import { $, h, toast, isoDay, stamp, fmtPos, clamp, DAY } from './util.js';
 
@@ -324,6 +330,10 @@ async function captureNow(center, aspect, zoomDelta, signal) {
       ships: ais.on ? countIn(rect, ['cy-ais', 'cy-ais-dot'], (f) => f.properties.mmsi || f.geometry.coordinates.join(',')) : 0,
       reports: countIn(rect, ['cy-intel'], (f) => f.properties.id),
       credits: styleCredits(),
+      detections: detectionSummary(bounds),
+      burns: burnSummary(bounds),
+      ccd: ccdSummary(bounds),
+      notes: notes.items.filter((a) => a.coords.some(([lo, la]) => lo >= bounds[0] && lo <= bounds[2] && la >= bounds[1] && la <= bounds[3])),
       scenes: [...S.rendered.values()].filter(({ rec }) => !(rec.bbox[0] > bounds[2] || rec.bbox[2] < bounds[0] || rec.bbox[1] > bounds[3] || rec.bbox[3] < bounds[1])),
     };
     return shot;
@@ -354,10 +364,32 @@ function sceneLabel(rec, vizId) {
   return `${name}${rec.platform && rec.platform !== name ? ` ${rec.platform}` : ''}${preset ? `, ${preset.label}` : ''}, ${dayText(rec.time)}`;
 }
 
-function onMapLines(shot) {
+function onMapLines(shot, maxScenes = 2) {
   const lines = [];
-  for (const { rec, vizId } of shot.scenes.slice(0, 2)) lines.push(['IMAGERY', sceneLabel(rec, vizId)]);
-  if (shot.scenes.length > 2) lines.push(['IMAGERY', `+${shot.scenes.length - 2} MORE SCENES`]);
+  for (const { rec, vizId } of shot.scenes.slice(0, maxScenes)) lines.push(['IMAGERY', sceneLabel(rec, vizId)]);
+  if (shot.scenes.length > maxScenes) lines.push(['IMAGERY', `+${shot.scenes.length - maxScenes} MORE SCENES`]);
+  const marks = shot.notes || [];
+  for (const m of marks.filter((a) => a.kind === 'measure').slice(0, 2)) {
+    const km = lineKm(m.coords);
+    lines.push(['MEASURED', `${fmtKm(km)} (${fmtNm(km)})${m.text ? `: ${m.text}` : ''}`]);
+  }
+  const others = marks.filter((a) => a.kind !== 'measure');
+  if (others.length) lines.push(['ANNOTATED', `${others.length} ANNOTATION${others.length === 1 ? '' : 'S'} ON THE MAP`]);
+  const cc = shot.ccd;
+  if (cc) {
+    lines.push(['NISAR CCD', cc.ref ? `${cc.changeKm2.toFixed(2)} KM² COHERENCE LOSS ${cc.before} TO ${cc.after}` : `COHERENCE ${cc.before} TO ${cc.after}, MEAN ${cc.meanEvt.toFixed(2)}`]);
+    if (cc.ref) lines.push(['REFERENCE', `${cc.ref} TO ${cc.before}, MEAN COHERENCE ${cc.meanRef.toFixed(2)}`]);
+  }
+  const b = shot.burns;
+  if (b) {
+    lines.push(['BURNT', `${b.totalKm2.toFixed(b.totalKm2 < 10 ? 2 : 1)} KM² BETWEEN ${b.base} AND ${b.last}`]);
+    if (b.steps.length > 1) lines.push(['BY DATE', b.steps.map(([day, km]) => `${day.slice(5)} ${km.toFixed(km < 10 ? 1 : 0)}`).join(', ')]);
+  }
+  const d = shot.detections;
+  if (d) {
+    lines.push(['SAR SHIPS', `${d.total} DETECTED IN ${d.rec.platform} ${stamp(d.t)}`]);
+    lines.push(['VS AIS', d.aisOk ? `${d.match} MATCHED, ${d.dark} DARK CANDIDATE${d.dark === 1 ? '' : 'S'}${d.fixed ? `, ${d.fixed} PERSISTENT` : ''}` : 'NO AIS RECORDED AT THE PASS']);
+  }
   if (firms.on) lines.push(['FIRES', `${shot.fires.toLocaleString('en')} FIRMS DETECTION${shot.fires === 1 ? '' : 'S'}, LAST ${firms.win.toUpperCase()}`]);
   if (ais.on) lines.push(['SHIPS', `${shot.ships.toLocaleString('en')} AIS POSITION${shot.ships === 1 ? '' : 'S'}`]);
   if (shot.reports > 1) lines.push(['REPORTS', `${shot.reports - 1} OTHER PLACE${shot.reports === 2 ? '' : 'S'} WITH REPORTS`]);
@@ -365,19 +397,51 @@ function onMapLines(shot) {
 }
 
 function alertCredits(a, shot) {
-  const parts = [`REPORT: ${a.channel.toUpperCase()} (PUBLIC TELEGRAM), PLACED BY CHEYENNE`];
+  return boardCredits(shot, [`REPORT: ${a.channel.toUpperCase()} (PUBLIC TELEGRAM), PLACED BY CHEYENNE`]);
+}
+
+function boardCredits(shot, lead = []) {
+  const parts = [...lead];
   const seen = new Set();
   for (const { rec } of shot.scenes) { const c = creditFor(rec); if (c && !seen.has(c)) { seen.add(c); parts.push(c); } }
+  if (shot.ccd) parts.push('NISAR GSLC: NASA / JPL-CALTECH, ISRO, VIA ASF DAAC; COHERENCE: CHEYENNE');
+  if (shot.burns) {
+    if (!seen.has('CONTAINS MODIFIED COPERNICUS SENTINEL DATA')) { seen.add('CONTAINS MODIFIED COPERNICUS SENTINEL DATA'); parts.push('CONTAINS MODIFIED COPERNICUS SENTINEL DATA'); }
+    parts.push('BURN MAPPING: CHEYENNE (SENTINEL-2 DNBR)');
+  }
+  if (shot.detections) {
+    const c = creditFor(shot.detections.rec);
+    if (!seen.has(c)) parts.push(c);
+    parts.push('SHIP DETECTION: CHEYENNE, WITH ESA WORLDCOVER 2021 (CC BY 4.0)');
+  }
   if (firms.on) parts.push('FIRES: NASA FIRMS');
-  if (ais.on) {
+  if (ais.on || (shot.detections && shot.detections.aisOk)) {
     const m = ais.meta || {};
     const feeds = (m.sources || []).filter((s) => s.status === 'RECEIVING').map((s) => s.label);
-    parts.push(`SHIPS: AIS${feeds.length ? ` VIA ${feeds.join(', ')}` : ''}${m.attribution && m.attribution.length ? ` (${m.attribution.join('; ')})` : ''}`.toUpperCase());
+    const what = ais.on ? 'SHIPS: AIS' : 'AIS: RECORDED BY CHEYENNE';
+    parts.push(`${what}${feeds.length ? ` VIA ${feeds.join(', ')}` : ''}${m.attribution && m.attribution.length ? ` (${m.attribution.join('; ')})` : ''}`.toUpperCase());
   }
   // Scene sources are already credited above; the rest are the basemap and overlays.
   const base = shot.credits.filter((c) => !/PLANETARY COMPUTER|VANTOR|PLANET LABS|ASF DAAC|NASA\/JPL/i.test(c));
   if (base.length) parts.push(`MAP: ${base.join(', ')}`);
   return parts.join('  ·  ');
+}
+
+/** The captured board in a frame, with a position chip, scale bar and north arrow. `mark` draws on top. */
+function drawShot(g, shot, [mx, my, mw, mh], u, pt, mark) {
+  g.fillStyle = '#000'; g.fillRect(mx, my, mw, mh);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(shot.crop, mx, my, mw, mh);
+  if (mark) mark();
+  g.strokeStyle = LINE_HI; g.lineWidth = 1; g.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+  brackets(g, mx - 4 * u, my - 4 * u, mw + 8 * u, mh + 8 * u, u);
+  const pos = fmtPos(pt, 4);
+  setFont(g, 13 * u, { weight: 500, ls: 0.08 });
+  const cw = g.measureText(pos).width + 20 * u;
+  g.fillStyle = 'rgba(1, 6, 8, 0.78)'; g.fillRect(mx + 12 * u, my + 12 * u, cw, 26 * u);
+  text(g, pos, mx + 22 * u, my + 30 * u, 13 * u, INK_HI, { weight: 500, ls: 0.08 });
+  if (shot.pitch < 5 && shot.zoom >= 4.5) scaleBar(g, mx + 24 * u, my + mh - 20 * u, u, (shot.mPerCss * shot.cropW) / mw);
+  if (Math.abs(shot.bearing) > 0.5) northArrow(g, mx + mw - 30 * u, my + 40 * u, u, shot.bearing);
 }
 
 async function drawAlertCard(fmt, a, shot, opts) {
@@ -391,26 +455,15 @@ async function drawAlertCard(fmt, a, shot, opts) {
 
   // Map, with the report's place marked.
   const [mx, my, mw, mh] = L.map;
-  g.fillStyle = '#000'; g.fillRect(mx, my, mw, mh);
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(shot.crop, mx, my, mw, mh);
-  const px = mx + shot.pt[0] * mw, py = my + shot.pt[1] * mh;
+  drawShot(g, shot, L.map, u, a.pt, () => {
+    const px = mx + shot.pt[0] * mw, py = my + shot.pt[1] * mh;
   g.strokeStyle = a.color; g.lineWidth = 2 * u; g.shadowColor = a.color; g.shadowBlur = 10 * u;
   g.beginPath(); g.arc(px, py, 34 * u, 0, Math.PI * 2); g.stroke();
   g.shadowBlur = 0;
-  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-    g.beginPath(); g.moveTo(px + dx * 40 * u, py + dy * 40 * u); g.lineTo(px + dx * 54 * u, py + dy * 54 * u); g.stroke();
-  }
-  g.strokeStyle = LINE_HI; g.lineWidth = 1; g.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
-  brackets(g, mx - 4 * u, my - 4 * u, mw + 8 * u, mh + 8 * u, u);
-  // position chip, top left
-  const pos = fmtPos(a.pt, 4);
-  setFont(g, 13 * u, { weight: 500, ls: 0.08 });
-  const cw = g.measureText(pos).width + 20 * u;
-  g.fillStyle = 'rgba(1, 6, 8, 0.78)'; g.fillRect(mx + 12 * u, my + 12 * u, cw, 26 * u);
-  text(g, pos, mx + 22 * u, my + 30 * u, 13 * u, INK_HI, { weight: 500, ls: 0.08 });
-  if (shot.pitch < 5 && shot.zoom >= 4.5) scaleBar(g, mx + 24 * u, my + mh - 20 * u, u, (shot.mPerCss * shot.cropW) / mw);
-  if (Math.abs(shot.bearing) > 0.5) northArrow(g, mx + mw - 30 * u, my + 40 * u, u, shot.bearing);
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      g.beginPath(); g.moveTo(px + dx * 40 * u, py + dy * 40 * u); g.lineTo(px + dx * 54 * u, py + dy * 54 * u); g.stroke();
+    }
+  });
 
   // Report panel.
   const [sx, sy, sw, sh] = L.side;
@@ -531,6 +584,155 @@ export async function openAlertCard(a) {
   });
 }
 
+// ---------------------------------------------------------------- map card
+
+const BASEMAP = { vector: 'VECTOR BOARD', imagery: 'SATELLITE MOSAIC', live: 'LIVE WEATHER SATELLITE VIEW' };
+
+function mapTitle(shot) {
+  if (shot.ccd) return 'NISAR COHERENT CHANGE';
+  if (shot.detections) return 'SENTINEL-1 SHIP DETECTION';
+  if (shot.burns) return 'BURN SCARS FROM SENTINEL-2';
+  if (shot.scenes.length) { const { rec } = shot.scenes[0]; const c = S.cons.get(rec.cid); return `${c ? c.name : rec.platform} ${dayText(rec.time)}`; }
+  return 'BOARD VIEW';
+}
+
+async function drawMapCard(fmt, shot, opts) {
+  const { W, H, u } = fmt;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  background(g, W, H);
+  const now = clock.now(), live = Math.abs(now - Date.now()) < 120000;
+  header(g, W, u, 'MAP VIEW', live ? stamp(now) : `BOARD TIME ${stamp(now)}`);
+  const L = alertLayout(fmt);
+  const centre = [(shot.bounds[0] + shot.bounds[2]) / 2, (shot.bounds[1] + shot.bounds[3]) / 2];
+  drawShot(g, shot, L.map, u, centre);
+
+  const [sx, sy, sw, sh] = L.side;
+  const head = panel(g, sx, sy, sw, sh, u, 'ON THE MAP', { right: `${hhmm(now)}Z` });
+  const pad = 16 * u, inner = sw - 2 * pad, keyW = 112 * u, rowH = 22 * u;
+  let y = sy + head + pad;
+  const title = wrap(g, opts.headline || mapTitle(shot), inner, 2, 27 * u, { display: true, ls: 0.06 });
+  title.forEach((l, i) => text(g, l, sx + pad, y + 24 * u + i * 31 * u, 27 * u, INK_HI, { display: true, ls: 0.06, glow: 'rgba(143, 245, 221, 0.35)' }));
+  y += title.length * 31 * u + 14 * u;
+  const widthKm = (shot.mPerCss * shot.cropW) / 1000;
+  const rows = [
+    ['CENTRE', fmtPos(centre, 3)],
+    ['WIDTH', `${widthKm < 10 ? widthKm.toFixed(1) : Math.round(widthKm)} KM`],
+    ['BASEMAP', BASEMAP[S.basemap] || S.basemap.toUpperCase()],
+    ...onMapLines(shot, 4),
+  ];
+  const d = shot.detections, bs = shot.burns;
+  const legend = [
+    ...(d ? Object.entries(SD).filter(([k]) => (k === 'aisonly' ? d.aisOnly : d[k]) > 0).map(([, v]) => ({ label: v.label, color: v.color, ring: true })) : []),
+    ...(bs ? bs.legend.map(([label, color]) => ({ label, color })) : []),
+    ...(shot.ccd && shot.ccd.mode === 'change' ? [{ label: shot.ccd.ref ? 'COHERENCE LOSS' : 'LOW COHERENCE', color: shot.ccd.ref ? CCD_COLOURS.loss : CCD_COLOURS.low }] : []),
+  ];
+  // Ship detection or burn mapping in large figures.
+  const tiles = d ? [['DETECTED', d.total, INK_HI], ...(d.aisOk ? [['AIS MATCH', d.match, SD.match.color], ['DARK', d.dark, SD.dark.color]] : [['NOT COMPARED', d.noais, SD.noais.color]])]
+    : bs ? [['KM² BURNT', bs.totalKm2 < 10 ? bs.totalKm2.toFixed(1) : Math.round(bs.totalKm2), '#ff7a1a'], ['DATES COMPARED', bs.steps.length, INK_HI]] : null;
+  if (tiles) {
+    const tw = (inner - (tiles.length - 1) * 10 * u) / tiles.length;
+    tiles.forEach(([label, v, color], i) => {
+      const tx = sx + pad + i * (tw + 10 * u);
+      g.fillStyle = 'rgba(143, 245, 221, 0.04)'; g.fillRect(tx, y, tw, 74 * u);
+      g.strokeStyle = LINE; g.lineWidth = 1; g.strokeRect(tx + 0.5, y + 0.5, tw - 1, 74 * u - 1);
+      g.fillStyle = color; g.fillRect(tx, y, 3 * u, 74 * u);
+      text(g, String(v), tx + 14 * u, y + 44 * u, 38 * u, color, { display: true, ls: 0.04 });
+      text(g, label, tx + 14 * u, y + 64 * u, 11 * u, INK_DIM, { ls: 0.14 });
+    });
+    y += 74 * u + 16 * u;
+  }
+  const note = d && d.dark ? 'DARK CANDIDATES ARE LEADS, NOT FINDINGS: AIS COVERAGE HAS GAPS, AND WAVES, WRECKS OR RADAR ARTEFACTS CAN LOOK LIKE SHIPS.' : '';
+  const noteLines = note ? wrap(g, note, inner - 12 * u, 4, 12 * u, { ls: 0.06 }) : [];
+  const noteH = noteLines.length ? noteLines.length * 17 * u + 8 * u : 0;
+  const legendH = legend.length ? 26 * u + Math.ceil(legend.length / 2) * 22 * u : 0;
+  const room = sy + sh - pad - noteH - legendH - y;
+  text(g, 'DETAILS', sx + pad, y + 12 * u, 11 * u, INK_DIM, { ls: 0.16 });
+  g.fillStyle = LINE; g.fillRect(sx + pad + 70 * u, y + 8 * u, inner - 70 * u, 1);
+  // Values wrap to two lines while there is room.
+  let ry = y + 26 * u + 14 * u;
+  const limit = y + room;
+  for (const [k, v] of rows) {
+    const vv = wrap(g, v, inner - keyW, 2, 14 * u, { weight: 500, ls: 0.05 });
+    if (ry + (vv.length - 1) * 18 * u > limit) break;
+    text(g, k, sx + pad, ry, 12.5 * u, INK_DIM, { ls: 0.08 });
+    vv.forEach((l, i) => text(g, l, sx + pad + keyW, ry + i * 18 * u, 14 * u, INK_HI, { weight: 500, ls: 0.05 }));
+    ry += rowH + (vv.length - 1) * 18 * u;
+  }
+  if (legend.length) {
+    let ly = sy + sh - pad - noteH - legendH;
+    text(g, (d ? 1 : 0) + (bs ? 1 : 0) + (shot.ccd ? 1 : 0) > 1 || (!d && !bs) ? 'KEY' : d ? 'SHIP DETECTION KEY' : bs.mode === 'severity' ? 'BURN SEVERITY' : 'BURNT BY', sx + pad, ly + 12 * u, 11 * u, INK_DIM, { ls: 0.16 });
+    ly += 26 * u;
+    legend.forEach((v, i) => {
+      const lx = sx + pad + (i % 2) * (inner / 2), yy = ly + Math.floor(i / 2) * 22 * u;
+      if (v.ring) {
+        g.strokeStyle = v.color; g.lineWidth = 2 * u; g.fillStyle = `${v.color}33`;
+        g.beginPath(); g.arc(lx + 7 * u, yy + 7 * u, 6 * u, 0, Math.PI * 2); g.fill(); g.stroke();
+      } else { g.fillStyle = v.color; g.fillRect(lx + 1 * u, yy + 1 * u, 12 * u, 12 * u); }
+      text(g, v.label, lx + 20 * u, yy + 12 * u, 12 * u, INK_HI, { weight: 500, ls: 0.06 });
+    });
+  }
+  if (noteLines.length) {
+    const top = sy + sh - pad - noteH;
+    g.fillStyle = 'rgba(255, 179, 0, 0.08)'; g.fillRect(sx + pad, top, inner, noteH - 4 * u);
+    g.fillStyle = AMBER; g.fillRect(sx + pad, top, 3 * u, noteH - 4 * u);
+    noteLines.forEach((l, i) => text(g, l, sx + pad + 12 * u, top + 16 * u + i * 17 * u, 12 * u, AMBER, { ls: 0.06 }));
+  }
+  const nc = shot.scenes.some(({ rec }) => nonCommercial(rec));
+  footer(g, W, H, u, boardCredits(shot), nc ? 'IMAGERY CC BY-NC 4.0: NON-COMMERCIAL USE ONLY' : '');
+  if (opts.scanlines) scanlines(g, W, H);
+  return cv;
+}
+
+/** Opens the share card for the board as it is now. */
+export async function openMapCard() {
+  await fontsReady();
+  const state = { fmt: 'wide', zoom: 0, headline: '', scanlines: !$('#crt').classList.contains('off') };
+  const shots = new Map();
+  let lastShot = null;
+  const center = () => { const c = map.getCenter(); return [c.lng, c.lat]; };
+  const pt = center();
+  openDialog({
+    title: 'SHARE CARD // MAP VIEW',
+    name: () => `cheyenne_map_${isoDay(clock.now())}_${fmtPos(pt, 2).replace(/[^A-Z0-9.]+/g, '-')}.png`,
+    controls: (redraw) => [
+      ['FORMAT', seg(Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), state.fmt, (v) => { state.fmt = v; redraw(); })],
+      ['MAP', seg([[-1, 'WIDER'], [0, 'AS SHOWN'], [1, 'CLOSER']], state.zoom, (v) => { state.zoom = v; redraw(); })],
+      ['HEADLINE', h('input', { type: 'text', value: state.headline, placeholder: 'TITLE (OPTIONAL)', maxlength: 60, 'aria-label': 'Headline', oninput: (e) => { state.headline = e.target.value.toUpperCase(); redraw(400); } })],
+      ['STYLE', check('SCANLINES', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
+    ],
+    note: 'THE CARD SHOWS THE MIDDLE OF THE BOARD AS DRAWN NOW, WITH ITS SCENES, OVERLAYS AND SHIP DETECTIONS.',
+    draw: async (signal) => {
+      const fmt = FORMATS[state.fmt];
+      const [, , mw, mh] = alertLayout(fmt).map;
+      const key = `${state.fmt}/${state.zoom}`;
+      if (!shots.has(key)) {
+        const shot = await captureMap(pt, mw / mh, state.zoom, signal);
+        if (!shot) return null;
+        shots.set(key, shot);
+      }
+      if (signal.aborted) return null;
+      lastShot = shots.get(key);
+      return drawMapCard(fmt, lastShot, state);
+    },
+    postText: () => {
+      if (!lastShot) return '';
+      const centre = [(lastShot.bounds[0] + lastShot.bounds[2]) / 2, (lastShot.bounds[1] + lastShot.bounds[3]) / 2];
+      const lines = [state.headline || mapTitle(lastShot), fmtPos(centre, 3),
+        ...onMapLines(lastShot, 4).map(([k, v]) => `${k[0]}${k.slice(1).toLowerCase()}: ${v.toLowerCase()}`)];
+      if (lastShot.detections && lastShot.detections.dark) lines.push('Dark candidates are leads, not findings.');
+      lines.push(`Credits: ${boardCredits(lastShot).toLowerCase()}`);
+      return lines.join('\n');
+    },
+  });
+}
+
+export function initCards() {
+  const btn = $('#btn-card');
+  if (btn) btn.addEventListener('click', openMapCard);
+}
+
 // ---------------------------------------------------------------- before / after
 
 /** Picks for the before / after card. Each is { rec, parts } with same-day scenes to stitch. */
@@ -573,13 +775,13 @@ const imageRect = ([x, y, w, hh], u) => [x + 1, y + HEAD * u + 1, w - 2, hh - HE
 function compareArea(aoi) {
   const a = cmp.after.rec, b = cmp.before.rec;
   let lon, lat;
-  if (aoi && aoi.type === 'point') { lon = aoi.lon; lat = aoi.lat; }
+  if (aoi && (aoi.type === 'point' || aoi.type === 'poly')) { lon = aoi.lon; lat = aoi.lat; }
   else if (aoi && aoi.type === 'box') { lon = (aoi.bbox[0] + aoi.bbox[2]) / 2; lat = (aoi.bbox[1] + aoi.bbox[3]) / 2; }
   else {
     const w = Math.max(a.bbox[0], b.bbox[0]), s = Math.max(a.bbox[1], b.bbox[1]), e = Math.min(a.bbox[2], b.bbox[2]), n = Math.min(a.bbox[3], b.bbox[3]);
     [lon, lat] = e > w && n > s ? [(w + e) / 2, (s + n) / 2] : [(a.bbox[0] + a.bbox[2]) / 2, (a.bbox[1] + a.bbox[3]) / 2];
   }
-  return { lon, lat, point: !!(aoi && aoi.type === 'point') };
+  return { lon, lat, point: !!(aoi && (aoi.type === 'point' || aoi.type === 'poly')) };
 }
 
 async function renderSide(pick, vizId, box, W, H, signal) {

@@ -112,10 +112,11 @@ export function plotAOI(aoi) {
     for (let i = 0; i <= N; i++) ring.push([w, n - ((n - s) * i) / N]);
     box.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } });
   }
+  if (S.targetArea) box.push({ type: 'Feature', properties: { focus: true }, geometry: { type: 'LineString', coordinates: S.targetArea } });
   setData('cy-aoi', box);
   setData('cy-target', S.target ? [{
     type: 'Feature', geometry: { type: 'Point', coordinates: S.target },
-    properties: { label: `FOCUS ${fmtPos(S.target, 2)}` },
+    properties: { label: S.targetArea ? 'FOCUS AREA' : `FOCUS ${fmtPos(S.target, 2)}` },
   }] : []);
 }
 

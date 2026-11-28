@@ -9,7 +9,11 @@ import { currentAOI, aoiCentre, searchScenes, fetchPlans, predictAccess, fetchIt
 import { presetsFor, QUALITY, tileTemplate, quicklookUrl, exportUrl, downloadUrl, gibsTemplate, primaryAssets, PC, PC_COLLECTIONS } from './viz.js';
 import { registerRaster, unregisterRaster, zoomForGsd } from './cog.js';
 import { timelapseSection } from './timelapse.js';
-import { compareSection, compareButtons, isCapturing } from './cards.js';
+import { compareSection, compareButtons, isCapturing, openMapCard } from './cards.js';
+import { shipSection } from './ships.js';
+import { drawPolygon, ringCentroid, ringBox, ringAreaKm2 } from './draw.js';
+import { burnSection } from './burns.js';
+import { ccdSection } from './ccd.js';
 import { setLamp } from './hud.js';
 import { $, h, DAY, stamp, dtg, tRel, fmtPos, fmtLat, fmtLon, isoDay, toast } from './util.js';
 
@@ -46,12 +50,41 @@ export function setActive(cid) {
 
 export function setTarget(pt, fly = false) {
   S.target = pt;
+  S.targetArea = null;
   S.aoiMode = pt ? 'target' : 'view';
   S.designating = false;
   $('#globe').classList.remove('designating');
   emit('aoi');
   if (pt && fly) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 8), duration: 1800 });
   if (S.active) scan(); else render();
+}
+
+/** Makes a drawn polygon the focus: scans search inside it, and its centre stands in where a point is needed. */
+export function setTargetArea(ring, fly = false) {
+  S.targetArea = ring;
+  S.target = ringCentroid(ring).map((v) => +v.toFixed(5));
+  S.aoiMode = 'target';
+  S.designating = false;
+  $('#globe').classList.remove('designating');
+  emit('aoi');
+  if (fly) fitTo(ringBox(ring), { maxZoom: 12 });
+  if (S.active) scan(); else render();
+}
+
+async function drawFocusArea() {
+  const ring = await drawPolygon('FOCUS AREA', 2000);
+  if (ring) setTargetArea(ring);
+}
+
+/** The daily global mosaic on the board, if any. */
+export function mosaicInfo() {
+  return gibs.layer ? { label: gibs.layer.label, date: gibs.date } : null;
+}
+
+export function clearMosaic() {
+  gibs.layer = null;
+  applyGibs();
+  render();
 }
 
 export function hoverRecord(id) {
@@ -146,7 +179,8 @@ export async function scan() {
     const predicted = () => {
       const centre = aoiCentre(aoi);
       meta.futureKind = 'predicted';
-      if (aoi.type !== 'point') meta.notes.push({ cls: '', text: `ACCESS PREDICTED FOR VIEW CENTRE ${fmtPos(centre, 2)}. DESIGNATE A FOCUS FOR A FIXED POINT.` });
+      if (aoi.type === 'box') meta.notes.push({ cls: '', text: `ACCESS PREDICTED FOR VIEW CENTRE ${fmtPos(centre, 2)}. DESIGNATE A FOCUS FOR A FIXED POINT.` });
+      if (aoi.type === 'poly') meta.notes.push({ cls: '', text: `ACCESS PREDICTED FOR THE CENTRE OF THE FOCUS AREA, ${fmtPos(centre, 2)}.` });
       return predictAccess(c, centre, now, now + S.futureDays * DAY, (p) => { progress = p; paintProgress(); }).then((recs) => {
         if (!signal.aborted) found.push(...recs);
       });
@@ -332,6 +366,7 @@ function gibsSection(c) {
 }
 
 function aoiText(aoi) {
+  if (aoi.type === 'poly') return ['FOCUS AREA ', h('b', null, `${Math.round(ringAreaKm2(aoi.ring)).toLocaleString('en')} KM²`), ` AROUND ${fmtPos([aoi.lon, aoi.lat], 2)}`];
   if (aoi.type === 'point') return ['FOCUS ', h('b', null, fmtPos([aoi.lon, aoi.lat], 3))];
   if (aoi.type === 'box') return ['VIEW BOX ', h('b', null, `${fmtPos([aoi.bbox[0], aoi.bbox[1]], 1)} / ${fmtPos([aoi.bbox[2], aoi.bbox[3]], 1)}`)];
   return ['WIDE VIEW ', h('b', null, 'GLOBAL'), ` (BOX SEARCH FROM ZOOM ${BOX_ZOOM})`];
@@ -347,12 +382,13 @@ function scanSection(c) {
     h('div', { class: 'ctl' },
       h('span', { class: 'k' }, 'AREA'),
       h('div', { class: 'inline' },
-        seg([['view', 'VIEW', 'Search the area currently on screen'], ['target', 'FOCUS', 'Search a fixed point']], S.aoiMode, (m) => {
+        seg([['view', 'VIEW', 'Search the area currently on screen'], ['target', 'FOCUS', 'Search the focus point or area']], S.aoiMode, (m) => {
           if (m === 'target' && !S.target) { beginDesignate(); return; }
           S.aoiMode = m; emit('aoi'); scan();
         }),
-        h('button', { class: S.designating ? 'on' : '', title: 'Click the globe to place the focus point', onclick: () => (S.designating ? endDesignate() : beginDesignate()) }, S.designating ? 'CLICK GLOBE' : 'DESIGNATE'),
-        S.target ? h('button', { class: 'x', title: 'Clear focus point', onclick: () => setTarget(null) }, 'X') : null,
+        h('button', { class: S.designating ? 'on' : '', title: 'Click the globe to place the focus point (or right-click the globe)', onclick: () => (S.designating ? endDesignate() : beginDesignate()) }, S.designating ? 'CLICK GLOBE' : 'POINT'),
+        h('button', { class: S.targetArea ? 'on' : '', title: 'Draw a focus area on the globe', onclick: drawFocusArea }, 'AREA'),
+        S.target ? h('button', { class: 'x', title: 'Clear the focus', onclick: () => setTarget(null) }, 'X') : null,
       ),
       h('div', { class: 'aoi-note' }, aoiText(aoi)),
       dated ? h('span', { class: 'k' }, 'LOOKBACK') : null,
@@ -465,6 +501,16 @@ function lapseSection(c) {
   if (!c.archive || !(PC_COLLECTIONS.has(c.archive.collection) || c.archive.provider === 'asf') || tab !== 'acquired' || busy) return null;
   const scenes = S.results.filter((r) => r.kind === 'scene').sort((a, b) => a.time - b.time);
   return timelapseSection(c, S.resultMeta.aoi, scenes, render);
+}
+
+function burnsSection(c) {
+  if (!c.archive || tab !== 'acquired' || busy) return null;
+  return burnSection(c, S.results.filter((r) => r.kind === 'scene'), render, { card: openMapCard });
+}
+
+function ccdsSection(c) {
+  if (!c.archive || tab !== 'acquired' || busy) return null;
+  return ccdSection(c, render, { card: openMapCard });
 }
 
 function cardSection(c) {
@@ -629,6 +675,10 @@ function sceneDetail(rec) {
         h('button', { class: 'wide', title: 'Centre the board on this footprint', onclick: () => fitTo(rec.bbox, { maxZoom: rec.collection === 'opendata' ? 14 : 10 }) }, 'GO TO'),
       ),
     ),
+    shipSection(rec, render, {
+      onRun: () => { if (!S.rendered.has(rec.id)) renderScene(rec, presets.some((v) => v.id === 'co-db') ? 'co-db' : preset.id, 'std', 1); },
+      card: openMapCard,
+    }),
     compareButtons(rec, preset.id, render, S.resultMeta.aoi),
     onBoardSection(),
     h('div', { class: 'sect' }, h('h3', null, 'DOWNLOAD TO DISK', h('span', null, dlTitle)), downloads),
@@ -691,7 +741,7 @@ export function render() {
     body.replaceChildren(...[
       factsSection(c), satsSection(c), c.gibs ? gibsSection(c) : null,
       canScan(c) ? scanSection(c) : null, onBoardSection(), eventsSection(c), canScan(c) ? resultsSection(c) : null,
-      lapseSection(c), cardSection(c), linksSection(c),
+      lapseSection(c), burnsSection(c), ccdsSection(c), cardSection(c), linksSection(c),
     ].flat(Infinity).filter(Boolean));
     paintSatPositions();
   }

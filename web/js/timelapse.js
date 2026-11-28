@@ -10,6 +10,7 @@
 import { presetsFor } from './viz.js';
 import { drawScene, creditFor, coverage, mercY, widthKm } from './frames.js';
 import { h, toast, isoDay } from './util.js';
+import { startJob } from './jobs.js';
 import { GIFEncoder, quantize, applyPalette } from '../vendor/gifenc-1.0.3.esm.js';
 
 const MAX_FRAMES = 60;
@@ -100,6 +101,7 @@ async function build(con, aoi, scenes, rerender) {
   const ctrl = new AbortController();
   if (tl.url) URL.revokeObjectURL(tl.url);
   Object.assign(tl, { job: ctrl, progress: 0, note: `FETCHING ${list.length} DATES…`, url: null, frames: 0, used: [] });
+  const job = startJob(`TIME-LAPSE  ${con.name}  ${list[0][0]} TO ${list[list.length - 1][0]}`, () => ctrl.abort());
   rerender();
   const [W, H] = frameSize(box);
   let done = 0;
@@ -119,6 +121,7 @@ async function build(con, aoi, scenes, rerender) {
       tl.progress = done / list.length;
       tl.note = `FETCHED ${done} OF ${list.length} DATES`;
       paintProgress();
+      job.update(tl.progress * 0.9, tl.note);
       if (cover < MIN_COVER) return null;
       const out = document.createElement('canvas');
       out.width = W; out.height = H;
@@ -136,6 +139,7 @@ async function build(con, aoi, scenes, rerender) {
     if (good.length < 2) throw new Error('FEWER THAN TWO DATES COVER THE AREA. MOVE THE FOCUS OR CHOOSE A SMALLER AREA.');
     tl.note = `ENCODING ${good.length} FRAMES…`;
     paintProgress();
+    job.update(0.92, tl.note);
     await new Promise((r) => setTimeout(r, 30));
     const gif = GIFEncoder();
     good.forEach((f, i) => {
@@ -151,8 +155,10 @@ async function build(con, aoi, scenes, rerender) {
       name: `cheyenne_${con.id}_${vizId}_${first}_${last}.gif`,
       note: `${good.length} FRAMES ${first} TO ${last}, ${(blob.size / 1e6).toFixed(1)} MB${good.length < list.length ? `. ${list.length - good.length} DATE(S) LEFT OUT: SCENE EDGE OR NO DATA OVER THE AREA` : ''}`,
     });
+    job.done(`${good.length} FRAMES, GIF READY IN THE MISSION PANEL`);
   } catch (err) {
     Object.assign(tl, { job: null, note: ctrl.signal.aborted ? 'CANCELLED.' : err.message.toUpperCase() });
+    if (ctrl.signal.aborted) job.cancelled(); else job.fail(tl.note);
   }
   rerender();
 }
