@@ -12,6 +12,7 @@ import { currentAOI } from './archive.js';
 import { showTip, hideTip, placePicker, closePicker } from './hud.js';
 import { intelAt, describeSite, openSite } from './intel.js';
 import { shipAt, describeShip, openShip, clearShip } from './ais.js';
+import { aircraftAt, describeAircraft, openAircraft, clearAircraft, adsb } from './adsb.js';
 import { detAt, describeDet, openDet } from './ships.js';
 import { annotationAt, describeAnnotation, openAnnotation } from './annotations.js';
 import { $, h, hms, dmy, stamp, tRel, fmtLat, fmtLon, fmtPos, parseCoords, pointInGeom, getJSON, toast, DAY } from './util.js';
@@ -309,6 +310,14 @@ function initPointer() {
         showTip(x, y, d.title, d.sub);
         return;
       }
+      const plane = S.designating ? null : aircraftAt(ev.point);
+      if (plane) {
+        const d = describeAircraft(plane);
+        map.getCanvas().style.cursor = 'pointer';
+        hoverRecord(null);
+        showTip(x, y, d.title, d.sub);
+        return;
+      }
       const ship = S.designating ? null : shipAt(ev.point);
       if (ship) {
         const d = describeShip(ship);
@@ -352,6 +361,9 @@ function initPointer() {
     if (site) { openSite(site.properties.id, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const sd = detAt(e.point);
     if (sd) { openDet(sd, e.originalEvent.clientX, e.originalEvent.clientY); return; }
+    const plane = aircraftAt(e.point);
+    if (plane) { openAircraft(plane.properties.x, e.originalEvent.clientX, e.originalEvent.clientY); return; }
+    if (!adsb.follow) clearAircraft();
     const ship = shipAt(e.point);
     if (ship) { openShip(ship.properties.m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     clearShip();

@@ -62,16 +62,19 @@
   </div>
 </header>
 
-<aside id="roster" class="panel" aria-label="Orbital assets and Intel">
+<aside id="roster" class="panel" aria-label="Tracked assets, Intel and layers">
   <div class="panel-tabs" role="tablist">
-    <button id="tab-assets" class="on" role="tab" aria-controls="pane-assets">ORBITAL ASSETS <span id="roster-count" class="ct"></span></button>
+    <button id="tab-assets" class="on" role="tab" aria-controls="pane-assets" title="Satellites, and live ships and aircraft">TRACKED ASSETS</button>
     <button id="tab-intel" role="tab" aria-controls="pane-intel" title="Telegram channel monitor">INTEL <span id="intel-badge" class="ct"></span></button>
     <button id="tab-layers" role="tab" aria-controls="pane-layers" title="Everything on the map, and the map tools">LAYERS <span id="layers-count" class="ct"></span></button>
   </div>
   <div class="pane" id="pane-assets" role="tabpanel">
+    <div class="sec-head" title="Satellite fleets, and fire detections from satellites"><b>ORBITAL</b><span><span id="roster-count"></span> SATELLITES ON BOARD</span></div>
     <div class="panel-body" id="roster-body"></div>
     <div class="overlays" id="firms-block" aria-label="Thermal detection overlay"></div>
+    <div class="sec-head" title="Ships and aircraft broadcasting their own positions"><b>SEA AND AIR</b><span>LIVE TRANSPONDERS</span></div>
     <div class="overlays" id="ais-block" aria-label="Ship tracking overlay"></div>
+    <div class="overlays" id="adsb-block" aria-label="Aircraft tracking overlay"></div>
     <div class="panel-foot" id="roster-foot"></div>
   </div>
   <div class="pane" id="pane-intel" role="tabpanel" hidden>

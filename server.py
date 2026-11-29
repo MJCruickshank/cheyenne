@@ -14,6 +14,7 @@ small JSON API that does the things a browser cannot do politely or at all:
   /api/geo        timestamps of the newest geostationary weather-satellite frames
   /api/intel      Telegram channel monitor: posts placed on the map (see intel.py)
   /api/ais        live ship positions from several free AIS feeds (see ais.py)
+  /api/adsb       live aircraft positions from free ADS-B feeds (see adsb.py)
   /api/opendata   open high-resolution imagery releases over an area (see opendata.py)
   /api/nisar      windows of NISAR geocoded SLCs for coherent change detection (see nisar.py)
 
@@ -41,6 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+import adsb
 import ais
 import nisar
 import intel
@@ -549,6 +551,7 @@ def geo_times():
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
 INTEL = None            # intel.Intel, created in main()
 AIS = None              # ais.AIS, created in main()
+ADSB = None             # adsb.ADSB, created in main()
 NISAR = None            # nisar.Nisar, created in main()
 OPENDATA = None         # opendata.OpenData, created in main()
 
@@ -636,7 +639,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
         try:
-            if url.path not in ("/api/intel", "/api/ais"):
+            if url.path not in ("/api/intel", "/api/ais", "/api/adsb"):
                 return self.send_json({"error": "not found"}, 404)
             if not self.same_site() or "application/json" not in self.headers.get("Content-Type", ""):
                 return self.send_json({"error": "forbidden"}, 403)
@@ -646,6 +649,11 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise ValueError("bad request")
+            if url.path == "/api/adsb":
+                if body.get("action") != "stop":
+                    raise ValueError("unknown action")
+                ADSB.stop()
+                return self.send_json({"ok": True})
             if url.path == "/api/ais":
                 if body.get("action") == "stop":
                     AIS.stop()
@@ -698,6 +706,20 @@ class Handler(SimpleHTTPRequestHandler):
                 if q.get("meta"):
                     return self.send_json(AIS.meta(box, view))
                 return self.send_bytes(AIS.geojson(box, view), "application/geo+json")
+            if url.path.startswith("/api/adsb"):
+                if not self.same_site():
+                    return self.send_json({"error": "forbidden"}, 403)
+                if url.path == "/api/adsb/aircraft":
+                    return self.send_json(ADSB.aircraft(q.get("hex", "")))
+                if url.path == "/api/adsb/find":
+                    return self.send_json(ADSB.find(q.get("q", "")))
+                view = None
+                if "view" in q:
+                    view = [float(v) for v in q["view"].split(",")]
+                    if len(view) != 4 or not all(math.isfinite(v) for v in view) or not (-90 <= view[1] < view[3] <= 90):
+                        raise ValueError("view must be west,south,east,north")
+                    view[0], view[2] = [v if -180 <= v <= 180 else adsb.wrap(v) for v in (view[0], view[2])]
+                return self.send_json(ADSB.snapshot(view, trails=q.get("trails") == "1"))
             if url.path.startswith("/api/nisar/"):
                 if not self.same_site():
                     return self.send_json({"error": "forbidden"}, 403)
@@ -795,9 +817,10 @@ def main():
     ap.add_argument("--intel-budget", type=float, default=0.65, metavar="USD",
                     help="default daily spending cap for Intel place extraction (default: 0.65)")
     args = ap.parse_args()
-    global INTEL, AIS, OPENDATA, NISAR
+    global INTEL, AIS, ADSB, OPENDATA, NISAR
     INTEL = intel.Intel(ROOT, CACHE, http_get, log, ssl_context=SSL_CTX, daily_budget=args.intel_budget)
     AIS = ais.AIS(ROOT, log, ssl_context=SSL_CTX)
+    ADSB = adsb.ADSB(log, ssl_context=SSL_CTX)
     NISAR = nisar.Nisar(SSL_CTX, log)
     OPENDATA = opendata.OpenData(CACHE, http_get, log)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)

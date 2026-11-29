@@ -8,6 +8,7 @@ import { presetsFor } from './viz.js';
 import { setActive, setTarget, setTargetArea, unrenderScene, mosaicInfo, clearMosaic } from './mission.js';
 import { firms, setFirms } from './firms.js';
 import { ais, setAis } from './ais.js';
+import { adsb, setAdsb } from './adsb.js';
 import { intelLayerInfo, setIntelMarkers, showTab } from './intel.js';
 import { det, clearDetections, CLS } from './ships.js';
 import { burn, clearBurns } from './burns.js';
@@ -87,6 +88,7 @@ function rows() {
       { color: dark ? CLS.dark.color : CLS.match.color, go: () => map.fitBounds([[r.box[0], r.box[1]], [r.box[2], r.box[3]]], { padding: 60, duration: 1200 }), clear: () => { clearDetections(); det.poly = null; if (det.half === 'poly') det.half = 10; } });
   } else if (det.poly) add('ANALYSIS', 'SHIP DETECTION AREA (DRAWN)', `${Math.round(ringAreaKm2(det.poly))} KM²`, { color: '#ffb300', clear: () => { det.poly = null; if (det.half === 'poly') det.half = 10; clearDetections(); } });
   if (firms.on) add('OVERLAYS', `FIRMS FIRES, LAST ${firms.win.toUpperCase()}`, firms.meta ? `${firms.meta.count.toLocaleString('en')} DETECTIONS LOADED` : 'LOADING…', { color: '#ff5a2b', clear: () => setFirms({ on: false }) });
+  if (adsb.on) add('OVERLAYS', `AIRCRAFT (ADS-B)${adsb.trails ? ' AND TRAILS' : ''}`, adsb.meta && adsb.meta.inView !== undefined ? `${adsb.meta.inView.toLocaleString('en')} IN VIEW${adsb.meta.mil ? `, ${adsb.meta.mil} MILITARY` : ''}` : 'CONNECTING…', { color: '#7d8cff', clear: () => setAdsb({ on: false }) });
   if (ais.on) add('OVERLAYS', `AIS SHIPS${ais.cov ? ' AND COVERAGE' : ''}`, ais.meta && ais.meta.inView !== null && ais.meta.inView !== undefined ? `${ais.meta.inView.toLocaleString('en')} IN VIEW` : 'CONNECTING…', { color: '#5ac8fa', clear: () => setAis({ on: false }) });
   const il = intelLayerInfo();
   if (il.on) add('OVERLAYS', 'INTEL REPORTS', il.hidden ? 'HIDDEN (THE MONITOR KEEPS RUNNING)' : `${il.places} PLACE${il.places === 1 ? '' : 'S'}, ${il.posts} POSTS / 24 H`,
@@ -192,7 +194,7 @@ function openMenu(e) {
 
 export function initLayers() {
   $('#tab-layers').addEventListener('click', () => { showTab('layers'); render(); });
-  for (const ev of ['aoi', 'active', 'results', 'rendered', 'firms', 'ais', 'intel', 'visible', 'layers', 'basemap']) on(ev, render);
+  for (const ev of ['aoi', 'active', 'results', 'rendered', 'firms', 'ais', 'adsb', 'intel', 'visible', 'layers', 'basemap']) on(ev, render);
   setInterval(() => { if (!$('#pane-layers').hidden) render(); }, 10000);
   // Right-click (or ctrl-click) opens the menu; a right-drag rotates the globe instead.
   map.on('mousedown', (e) => { if (e.originalEvent.button === 2) downAt = [e.point.x, e.point.y]; });

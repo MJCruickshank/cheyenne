@@ -22,6 +22,7 @@ and the core features need no accounts or API keys.
 - [Installation](#installation)
 - [Using the board](#using-the-board)
 - [AIS: ship tracking](#ais-ship-tracking)
+- [ADS-B: aircraft tracking](#ads-b-aircraft-tracking)
 - [Intel: Telegram monitor](#intel-telegram-monitor)
 - [Data sources](#data-sources)
 - [Limitations](#limitations)
@@ -72,6 +73,11 @@ and the core features need no accounts or API keys.
   Open Waters and Pelyr), coloured by ship type, with each ship's details and recent track, and a
   map of where free AIS coverage actually exists. Recording areas keep a week of AIS on disk for
   comparison with satellite images.
+- **Aircraft tracking.** Live ADS-B positions from the adsb.fi community receiver network, coloured
+  by kind of aircraft or by altitude, with trails, each aircraft's details, search by callsign,
+  flight number or registration, a list of military aircraft and emergency squawks in view, and a
+  follow mode. Military aircraft show worldwide even
+  when the view is too wide to fetch every aircraft.
 - **Live weather view.** The newest full-disc imagery from the geostationary weather satellites,
   draped on the globe and refreshed every five minutes.
 - **Basemaps.** A vector board, or the Esri World Imagery satellite mosaic.
@@ -81,7 +87,8 @@ and the core features need no accounts or API keys.
 - **Layers and map tools.** A Layers tab lists everything on the map, each removable on its own or
   all at once. Right-click the globe to set a focus point or draw a focus area, measure distances
   with the ruler, or add notes, lines, arrows and outlines.
-- **Shareable views.** The address bar records the view, fleet, focus point or area, and time window.
+- **Shareable views.** The address bar records the view, fleet, focus point or area, time window,
+  and which overlays (fires, ships, aircraft) are on.
 
 | | |
 | --- | --- |
@@ -164,8 +171,9 @@ coordinates are placed on the map.
 
 ## Using the board
 
-1. **Pick a fleet.** The left panel lists every tracked fleet. The coloured lamp shows or hides a
-   fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
+1. **Pick a fleet.** The `TRACKED ASSETS` tab of the left panel lists every satellite fleet under
+   `ORBITAL`, and the live ship and aircraft layers under `SEA AND AIR`. The coloured lamp shows or
+   hides a fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
    drawn and the mission panel opens on the right.
 2. **Choose an area.** A scan covers the current view once you have zoomed in, or the focus: a
    point or a drawn area. Right-click the globe and choose `SET FOCUS POINT HERE` or
@@ -236,7 +244,7 @@ Other controls:
 - **Basemap.** `VECTOR`, `IMAGERY` and `LIVE` switch the basemap. `IMAGERY` is the Esri World
   Imagery mosaic. `LIVE` offers three products, chosen with the picker beside it: `GEOCOLOUR`
   (true colour by day, infrared at night), `NATURAL` and `INFRARED`.
-- **Fires.** The `FIRMS THERMAL DETECTIONS` lamp under the fleet list switches the overlay on.
+- **Fires.** The `FIRMS THERMAL DETECTIONS` lamp at the end of the `ORBITAL` list switches the overlay on.
   Hover a detection for its details; click it to designate it as the focus and scan for imagery.
 - **Display.** `GRID`, `NIGHT` and `CRT` toggle the graticule, the day/night terminator and the
   scanline effect.
@@ -433,7 +441,7 @@ middle of the view.
 
 ![Live AIS positions off the Netherlands with one ship's details open](docs/screenshots/ais.png)
 
-The `AIS SHIPPING` lamp under the fleet list shows ships reporting their position over AIS, the
+The `AIS SHIPPING` lamp under `SEA AND AIR` in the `TRACKED ASSETS` tab shows ships reporting their position over AIS, the
 radio transponder system commercial ships are required to carry. While it is on, the server
 merges four free feeds into one picture. A ship heard by several feeds appears once, and an older
 report from a slower feed never overwrites a newer one.
@@ -489,6 +497,64 @@ What to expect:
   parties and require its credit wherever the data is shown, so only run the board with your Pelyr
   key for yourself, not as a shared server. Fintraffic's data is CC BY 4.0 and Norway's is NLOD 2.0;
   the panel shows the credits each requires.
+
+## ADS-B: aircraft tracking
+
+![Live aircraft over southern England coloured by type, with trails and one aircraft's details open](docs/screenshots/adsb.png)
+
+The `AIRCRAFT (ADS-B)` lamp under `SEA AND AIR` in the `TRACKED ASSETS` tab shows aircraft broadcasting their position over
+ADS-B, as received by volunteer receivers on the ground. While it is on, the server polls a free
+community network for the aircraft in view and passes them to the board. No key is needed.
+
+| Feed | Key | How it is used |
+| --- | --- | --- |
+| [adsb.fi](https://adsb.fi) open data | None | The main feed. The view is covered with circles of up to 250 nautical miles, one request every 1.5 s (adsb.fi allows one a second), and the worldwide list of military aircraft every 30 s |
+| [adsb.lol](https://adsb.lol) | None | Stands in only while adsb.fi is failing, because it allows 500 requests a day per address. adsb.fi is tried again every minute |
+
+- **Aircraft.** Icons point along each aircraft's track and are coloured by kind: military, of
+  interest (government and other flagged aircraft), airliner, business and regional, light
+  aircraft, helicopter, drone and balloon, and other. `ALTITUDE` colours them from orange near the
+  ground to violet above 40,000 ft instead. Between updates, airborne aircraft are moved along
+  their track once a second, so they glide rather than jump. Callsigns appear when zoomed in, and
+  altitude and speed closer still. `ON GROUND` shows or hides aircraft at airports; the type icons
+  hide or show each kind.
+- **Trails.** `TRAILS` draws each aircraft's path over the last ten minutes, as recorded by this
+  board since the layer was switched on.
+- **An aircraft.** Click one for its callsign, registration, type, operator, year built, ICAO
+  address, category, flags (military, of interest, privacy address, limited display), squawk,
+  altitude, vertical rate, speed and track, the source of its position (ADS-B, MLAT, TIS-B or
+  others), GPS quality (low integrity values can mean jamming or spoofing), and the trail recorded
+  over the last 30 minutes. `FOLLOW` keeps the map centred on it until you drag the map;
+  `DESIGNATE FOCUS` searches imagery of its position. Links open it on adsb.fi, ADS-B Exchange and
+  Planespotters.
+- **Search.** Type a callsign (`BAW462`), flight number (`BA462`), registration (`G-EUXC`) or
+  ICAO address (`4CA2B1`) in the box at the top of the panel and press `FIND`. The whole network is
+  searched, not just the view, and a single match is flown to and opened. Flight numbers of about
+  120 airlines are converted to their radio callsign (`BA` to `BAW`, `FR` to `RYR`), but airlines
+  often fly under callsigns that do not follow the flight number (Ryanair's FR1234 may be
+  `RYR5JK`), so if a flight number finds nothing, try the callsign or registration. A partial
+  callsign (`BAW`) lists matching aircraft the board has already heard, and aircraft heard without
+  a position (often military aircraft answering radar) are listed separately.
+- **Lists.** The panel lists military aircraft in view (highest first) and any squawking 7500
+  (hijack), 7600 (radio failure) or 7700 (emergency) or declaring an emergency, which are also
+  ringed in red on the map. Click a row to go to the aircraft.
+- **Wide views.** A view needing more than nine 250 NM circles (roughly 1,900 km across) is not
+  fetched in full. The board then shows military aircraft worldwide, and aircraft already heard
+  until they age out, and says so in the panel.
+
+What to expect:
+
+- **Coverage follows the volunteers.** Europe, North America and much of Asia and Australia are
+  well covered. Africa, the Middle East, Russia, the oceans and conflict zones have gaps, and
+  aircraft low over remote areas are often out of range. MLAT positions need several receivers.
+- **Not every aircraft broadcasts.** Many military and state aircraft fly with their transponder
+  off, or send only Mode S replies without a position, so they never appear. An aircraft missing
+  from the map proves nothing.
+- **Positions are self-reported.** GPS jamming and spoofing can corrupt positions, especially in
+  and around conflict areas; the GPS quality line in an aircraft's details helps spot it.
+- **Nothing is stored.** Aircraft and trails are kept in memory only while the layer is on.
+- **Terms.** adsb.fi open data is for personal, non-commercial use, may not be resold, and must be
+  credited with a link to adsb.fi, which the panel shows. Share cards credit it as well.
 
 ## Intel: Telegram monitor
 
@@ -587,6 +653,7 @@ Cost, limits and privacy:
 | Burn mapping | Sentinel-2 L2A near-infrared (B08), shortwave-infrared (B12) and scene classification (SCL) from the Microsoft Planetary Computer |
 | Ship detection | Sentinel-1 GRD backscatter from the Microsoft Planetary Computer; land mask from ESA WorldCover 2021 (CC BY 4.0) |
 | Ship positions | aisstream.io (free key); Fintraffic Digitraffic (CC BY 4.0, no key); Open Waters AIS, including BarentsWatch and the Norwegian Coastal Administration (NLOD 2.0) and AISHub (no key); Pelyr (free key, Pelyr Data Licence 2.0) |
+| Aircraft positions | adsb.fi open data (no key; personal, non-commercial use), with adsb.lol as a fallback (no key) |
 | Intel posts | Public Telegram channel previews (`t.me/s/<channel>`) |
 | Intel place names | GeoNames (CC BY 4.0): every place in 35 countries of conflict or crisis, towns over 500 people elsewhere |
 | Intel place extraction | Anthropic API, `claude-haiku-5-5` (optional; needs a login or API key) |
@@ -637,6 +704,7 @@ server.py              Local server: static files plus /api (TLE cache, plan par
 intel.py               Intel: Telegram reader, post database, gazetteer, place extraction
 ais.py                 AIS: the four ship feeds, merged ship state, tracks and coverage counts
 aisarchive.py          AIS recording areas: a week of positions on disk, queried by time
+adsb.py                ADS-B: polls adsb.fi (or adsb.lol) for the view and the military list; aircraft and trails
 nisar.py               NISAR GSLC windows over Earthdata for coherent change detection
 h5lite.py              small read-only HDF5 reader that works over HTTP range requests
 opendata.py            Index of the Vantor, Maxar and Planet free-release catalogues
@@ -653,6 +721,7 @@ web/js/                Front end as plain ES modules (no bundler)
   firms.js               fire-detection overlay                  live.js      geostationary live view
   intel.js               Intel tab, report markers, cards, alerts and the channel-group prompt
   ais.js                 ship layer, ship card and coverage map
+  adsb.js                aircraft layer, aircraft card, trails, lists and follow mode
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)

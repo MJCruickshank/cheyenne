@@ -213,6 +213,14 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 .panel-tabs button.alerting { color: var(--red); animation: blink 1.1s steps(2) infinite; }
 .panel-tabs button.alerting .ct { color: var(--bg); background: var(--red); padding: 0 4px; font-weight: 600; }
 .pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* section headings inside the Tracked Assets tab */
+.sec-head { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 10px 5px;
+  font-family: var(--display); font-size: 12px; letter-spacing: 0.22em; color: var(--ink-hi);
+  background: linear-gradient(90deg, rgba(42, 148, 130, 0.16), rgba(42, 148, 130, 0)); border-bottom: 1px solid var(--line); }
+.sec-head + .sec-head, .overlays + .sec-head { border-top: 1px solid var(--line-hi); }
+.sec-head b { font-weight: 400; }
+.sec-head > span { font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; color: var(--ink-dim); white-space: nowrap; }
+.sec-head > span span { color: var(--ink); }
 .pane[hidden] { display: none; }
 .grp { border-bottom: 1px solid var(--line); }
 .grp-head {
@@ -235,7 +243,10 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 .row-c .tag { color: var(--ink-dim); font-size: 8.5px; line-height: 12px; padding: 0 3px; }
 
 /* overlays docked under the roster */
-.overlays { flex: none; border-top: 1px solid var(--line); }
+.overlays { flex: 0 1 auto; min-height: 32px; overflow-y: auto; border-top: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.overlays:empty { display: none; }
+/* with several overlays open, the satellite list keeps some room and each overlay scrolls */
+#roster-body { min-height: 140px; }
 .overlays .ov-head { padding-top: 6px; padding-bottom: 6px; grid-template-columns: 20px 1fr auto; }
 .overlays .ov-body { padding: 2px 10px 8px; }
 .overlays .ctl { grid-template-columns: 52px 1fr; gap: 5px 8px; }
@@ -254,6 +265,33 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 .ais-src .src .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ais-src .src.off .st, .ais-src .src.bad .st { color: var(--ink-faint); }
 .ov-note.attrib { font-size: 8.5px; text-transform: none; letter-spacing: 0.01em; color: var(--ink-faint); line-height: 1.35; }
+#adsb-block .i-cats button { padding: 2px; }
+#adsb-block .ctl { grid-template-columns: 46px 1fr; }
+#adsb-block .ov-note.attrib a { color: var(--ink-dim); }
+.ad-scale { margin-top: 6px; }
+.ad-scale i { display: block; height: 5px; }
+.ad-scale div { display: flex; justify-content: space-between; font-size: 8.5px; color: var(--ink-dim); margin-top: 2px; }
+.ad-list { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 5px; }
+.ad-list .grp-head { display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-dim); margin-bottom: 2px; }
+.ad-list .grp-head b { color: var(--ink); font-weight: 500; letter-spacing: 0.1em; }
+.ad-list.red .grp-head b { color: var(--red); }
+.ad-row { display: grid; grid-template-columns: 8px 74px 1fr auto; gap: 6px; align-items: center; font-size: 9.5px; color: var(--ink-dim); text-decoration: none; padding: 1px 0; }
+.ad-row:hover { color: var(--ink-hi); background: rgba(143, 245, 221, 0.05); }
+.ad-row i { width: 6px; height: 6px; }
+.ad-row .nm { color: var(--ink-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-row .ty { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-list.red .ad-row .ty { color: var(--red); }
+.ad-row .al { font-family: var(--display); color: var(--ink); }
+.ad-find { padding: 4px 10px 0; }
+.ad-find[hidden] { display: none; }
+.ad-find .row { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+.ad-find input { min-width: 0; width: 100%; font-size: 10.5px; }
+.ad-find .row button { padding: 3px 10px; font-family: var(--display); letter-spacing: 0.12em; }
+.ad-found .linkish { margin-top: 4px; border: 0; padding: 0; font-size: 9px; color: var(--ink-dim); text-decoration: underline; background: none; }
+.ad-found .linkish:hover { color: var(--ink-hi); }
+.ad-alert { margin: 8px 10px 0; padding: 5px 8px; border: 1px solid var(--red); color: var(--red); font-family: var(--display); font-size: 12px; letter-spacing: 0.1em; background: rgba(255, 69, 58, 0.08); }
+.facts dd.red { color: var(--red); }
+.facts dd.amber { color: var(--amber); }
 
 /* ------------------------------------------------------------------ intel tab */
 
