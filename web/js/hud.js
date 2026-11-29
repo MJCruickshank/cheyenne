@@ -10,6 +10,7 @@ const LAMPS = [
   ['intel', 'INTEL'],
   ['ais', 'AIS'],
   ['adsb', 'ADS-B'],
+  ['quakes', 'QUAKES'],
 ];
 
 export function initLamps() {

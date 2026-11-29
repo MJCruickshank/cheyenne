@@ -23,6 +23,7 @@ and the core features need no accounts or API keys.
 - [Using the board](#using-the-board)
 - [AIS: ship tracking](#ais-ship-tracking)
 - [ADS-B: aircraft tracking](#ads-b-aircraft-tracking)
+- [Earthquakes](#earthquakes)
 - [Intel: Telegram monitor](#intel-telegram-monitor)
 - [Data sources](#data-sources)
 - [Limitations](#limitations)
@@ -69,6 +70,9 @@ and the core features need no accounts or API keys.
 - **Downloads.** Individual bands as cloud-optimised GeoTIFF, or the current rendering as a PNG.
 - **Fire detections.** NASA FIRMS near-real-time thermal detections for the last 24 hours,
   48 hours or 7 days.
+- **Earthquakes.** The USGS real-time earthquake feeds for the last hour, day, week or month, and
+  an alert for every earthquake of magnitude 5 or more anywhere in the world (or 6 or 7), with an
+  optional sound and desktop notification. Alerts run whenever the board is open.
 - **Ship tracking.** Live AIS positions merged from four free feeds (aisstream.io, Fintraffic,
   Open Waters and Pelyr), coloured by ship type, with each ship's details and recent track, and a
   map of where free AIS coverage actually exists. Recording areas keep a week of AIS on disk for
@@ -88,7 +92,7 @@ and the core features need no accounts or API keys.
   all at once. Right-click the globe to set a focus point or draw a focus area, measure distances
   with the ruler, or add notes, lines, arrows and outlines.
 - **Shareable views.** The address bar records the view, fleet, focus point or area, time window,
-  and which overlays (fires, ships, aircraft) are on.
+  and which overlays (fires, earthquakes, ships, aircraft) are on.
 
 | | |
 | --- | --- |
@@ -171,9 +175,9 @@ coordinates are placed on the map.
 
 ## Using the board
 
-1. **Pick a fleet.** The `TRACKED ASSETS` tab of the left panel lists every satellite fleet under
-   `ORBITAL`, and the live ship and aircraft layers under `SEA AND AIR`. The coloured lamp shows or
-   hides a fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
+1. **Pick a fleet.** The `TRACKABLE ASSETS` tab of the left panel lists every satellite fleet under
+   `ORBITAL`, the live ship and aircraft layers under `SEA AND AIR`, and fires and earthquakes under
+   `HAZARDS`. The coloured lamp shows or hides a fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
    drawn and the mission panel opens on the right.
 2. **Choose an area.** A scan covers the current view once you have zoomed in, or the focus: a
    point or a drawn area. Right-click the globe and choose `SET FOCUS POINT HERE` or
@@ -244,7 +248,7 @@ Other controls:
 - **Basemap.** `VECTOR`, `IMAGERY` and `LIVE` switch the basemap. `IMAGERY` is the Esri World
   Imagery mosaic. `LIVE` offers three products, chosen with the picker beside it: `GEOCOLOUR`
   (true colour by day, infrared at night), `NATURAL` and `INFRARED`.
-- **Fires.** The `FIRMS THERMAL DETECTIONS` lamp at the end of the `ORBITAL` list switches the overlay on.
+- **Fires.** The `FIRMS THERMAL DETECTIONS` lamp under `HAZARDS` switches the overlay on.
   Hover a detection for its details; click it to designate it as the focus and scan for imagery.
 - **Display.** `GRID`, `NIGHT` and `CRT` toggle the graticule, the day/night terminator and the
   scanline effect.
@@ -441,8 +445,8 @@ middle of the view.
 
 ![Live AIS positions off the Netherlands with one ship's details open](docs/screenshots/ais.png)
 
-The `AIS SHIPPING` lamp under `SEA AND AIR` in the `TRACKED ASSETS` tab shows ships reporting their position over AIS, the
-radio transponder system commercial ships are required to carry. While it is on, the server
+The `AIS SHIPPING` lamp under `SEA AND AIR` in the `TRACKABLE ASSETS` tab shows ships reporting
+their position over AIS, the radio transponder system commercial ships are required to carry. While it is on, the server
 merges four free feeds into one picture. A ship heard by several feeds appears once, and an older
 report from a slower feed never overwrites a newer one.
 
@@ -502,8 +506,8 @@ What to expect:
 
 ![Live aircraft over southern England coloured by type, with trails and one aircraft's details open](docs/screenshots/adsb.png)
 
-The `AIRCRAFT (ADS-B)` lamp under `SEA AND AIR` in the `TRACKED ASSETS` tab shows aircraft broadcasting their position over
-ADS-B, as received by volunteer receivers on the ground. While it is on, the server polls a free
+The `AIRCRAFT (ADS-B)` lamp under `SEA AND AIR` in the `TRACKABLE ASSETS` tab shows aircraft
+broadcasting their position over ADS-B, as received by volunteer receivers on the ground. While it is on, the server polls a free
 community network for the aircraft in view and passes them to the board. No key is needed.
 
 | Feed | Key | How it is used |
@@ -555,6 +559,36 @@ What to expect:
 - **Nothing is stored.** Aircraft and trails are kept in memory only while the layer is on.
 - **Terms.** adsb.fi open data is for personal, non-commercial use, may not be resold, and must be
   credited with a link to adsb.fi, which the panel shows. Share cards credit it as well.
+
+## Earthquakes
+
+The `EARTHQUAKES (USGS)` lamp under `HAZARDS` in the `TRACKABLE ASSETS` tab shows the US Geological
+Survey's real-time earthquake feeds, which cover the whole world and are updated every minute.
+The browser fetches them directly; no key is needed.
+
+- **On the map.** Each event is a circle sized by magnitude and coloured by age: red within the
+  last hour, orange within a day, yellow within a week, and buff after that. Events in the last
+  hour pulse. Magnitudes of 4.5 and above are labelled. Events USGS identifies as something other
+  than an earthquake (explosions, quarry blasts, ice quakes and others) are violet.
+- **Window and size.** `HOUR`, `DAY`, `WEEK` or `MONTH`, and `ALL`, `M2.5+` or `M4.5+`. The month of
+  all events is about 7 MB. The panel lists the largest events in the window.
+- **An event.** Click one for its magnitude and type, place, time, depth, epicentre, PAGER impact
+  level (USGS's estimate of casualties and damage, from green to red), tsunami flag, ShakeMap
+  intensity, Did You Feel It? reports, significance, and whether a seismologist has reviewed it.
+  Links open the USGS event page and ShakeMap. `DESIGNATE FOCUS` searches satellite imagery of the
+  epicentre, for example to look for damage.
+- **Alerts.** Every minute the board checks USGS's list of magnitude 4.5+ events from the last day,
+  and raises an alert card (top left) for each new earthquake at or above the `ALERTS` threshold:
+  `M5+` by default, or `M6+`, `M7+` or `OFF`. This works whether or not the overlay is shown, and the
+  setting is remembered. Clicking a card shows the event. `SOUND` plays a tone with each alert, and
+  `DESKTOP` also shows a system notification while the board is in the background (the browser asks
+  for permission first). On opening the board, earthquakes from the last three hours that have not
+  been alerted before are alerted; each event is alerted once, including when USGS later raises its
+  magnitude past the threshold.
+
+What to expect: first locations and magnitudes are automatic and are often revised within minutes
+to hours, and small events outside the United States appear only when a network reports them to
+USGS (worldwide coverage is complete from about magnitude 4.5). USGS data is public domain.
 
 ## Intel: Telegram monitor
 
@@ -653,6 +687,7 @@ Cost, limits and privacy:
 | Burn mapping | Sentinel-2 L2A near-infrared (B08), shortwave-infrared (B12) and scene classification (SCL) from the Microsoft Planetary Computer |
 | Ship detection | Sentinel-1 GRD backscatter from the Microsoft Planetary Computer; land mask from ESA WorldCover 2021 (CC BY 4.0) |
 | Ship positions | aisstream.io (free key); Fintraffic Digitraffic (CC BY 4.0, no key); Open Waters AIS, including BarentsWatch and the Norwegian Coastal Administration (NLOD 2.0) and AISHub (no key); Pelyr (free key, Pelyr Data Licence 2.0) |
+| Earthquakes | USGS Earthquake Hazards Program real-time GeoJSON feeds (public domain, no key) |
 | Aircraft positions | adsb.fi open data (no key; personal, non-commercial use), with adsb.lol as a fallback (no key) |
 | Intel posts | Public Telegram channel previews (`t.me/s/<channel>`) |
 | Intel place names | GeoNames (CC BY 4.0): every place in 35 countries of conflict or crisis, towns over 500 people elsewhere |
@@ -722,6 +757,7 @@ web/js/                Front end as plain ES modules (no bundler)
   intel.js               Intel tab, report markers, cards, alerts and the channel-group prompt
   ais.js                 ship layer, ship card and coverage map
   adsb.js                aircraft layer, aircraft card, trails, lists and follow mode
+  quakes.js              USGS earthquake layer, event card and magnitude alerts
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)

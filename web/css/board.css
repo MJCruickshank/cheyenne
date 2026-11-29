@@ -207,7 +207,7 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 }
 .panel-tabs button + button { border-left: 1px solid var(--line); flex: 0 1 auto; }
 .panel-tabs button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#roster .panel-tabs button { font-size: 12px; letter-spacing: 0.08em; padding: 6px 7px 5px; }
+#roster .panel-tabs button { font-size: 11.5px; letter-spacing: 0.05em; padding: 6px 6px 5px; }
 .panel-tabs button.on { background: transparent; color: var(--ink-hi); border-bottom-color: var(--amber); font-weight: 400; }
 .panel-tabs .ct { font-family: var(--mono); font-size: 10px; color: var(--ink-dim); letter-spacing: 0.04em; margin-left: 3px; }
 .panel-tabs button.alerting { color: var(--red); animation: blink 1.1s steps(2) infinite; }
@@ -360,6 +360,14 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
   animation: alert-in 0.35s ease-out;
 }
 .alert:hover { background: #1a0806; }
+.alert.quake { border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); }
+.alert.quake .a-head { color: var(--c); }
+.alert .q-mag { grid-row: 1 / span 2; width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--c);
+  color: var(--c); font-family: var(--display); font-size: 12px; letter-spacing: 0; }
+#quake-block .ctl { grid-template-columns: 46px 1fr; }
+.q-key { display: flex; gap: 10px; margin-top: 6px; font-size: 8.5px; color: var(--ink-dim); }
+.q-key i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.q-row .ty { text-transform: uppercase; }
 .alert img { width: 26px; height: 26px; grid-row: 1 / span 2; }
 .alert .a-head { font-family: var(--display); font-size: 12px; letter-spacing: 0.1em; color: var(--red); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alert .a-body { color: var(--ink-hi); font-size: 10.5px; line-height: 1.35; text-transform: none; letter-spacing: 0.01em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

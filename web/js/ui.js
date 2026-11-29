@@ -13,6 +13,7 @@ import { showTip, hideTip, placePicker, closePicker } from './hud.js';
 import { intelAt, describeSite, openSite } from './intel.js';
 import { shipAt, describeShip, openShip, clearShip } from './ais.js';
 import { aircraftAt, describeAircraft, openAircraft, clearAircraft, adsb } from './adsb.js';
+import { quakeAt, describeQuake, openQuake } from './quakes.js';
 import { detAt, describeDet, openDet } from './ships.js';
 import { annotationAt, describeAnnotation, openAnnotation } from './annotations.js';
 import { $, h, hms, dmy, stamp, tRel, fmtLat, fmtLon, fmtPos, parseCoords, pointInGeom, getJSON, toast, DAY } from './util.js';
@@ -326,6 +327,14 @@ function initPointer() {
         showTip(x, y, d.title, d.sub);
         return;
       }
+      const quake = S.designating ? null : quakeAt(ev.point);
+      if (quake) {
+        const d = describeQuake(quake);
+        map.getCanvas().style.cursor = 'pointer';
+        hoverRecord(null);
+        showTip(x, y, d.title, d.sub);
+        return;
+      }
       const fire = S.designating ? null : fireAt(ev.point);
       if (fire) {
         const d = describeFire(fire);
@@ -367,6 +376,8 @@ function initPointer() {
     const ship = shipAt(e.point);
     if (ship) { openShip(ship.properties.m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     clearShip();
+    const quake = quakeAt(e.point);
+    if (quake) { openQuake(quake.properties.id, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const fire = fireAt(e.point);
     if (fire) { openFireCard(fire, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const recs = footprintsAt(e.lngLat);

@@ -14,6 +14,7 @@ import { map } from './globe.js';
 import { firms } from './firms.js';
 import { ais } from './ais.js';
 import { adsb } from './adsb.js';
+import { quakes } from './quakes.js';
 import { presetsFor } from './viz.js';
 import { detectionSummary, CLS as SD } from './ships.js';
 import { burnSummary } from './burns.js';
@@ -329,6 +330,7 @@ async function captureNow(center, aspect, zoomDelta, signal) {
       mPerCss: (40075016.686 * Math.cos((center[1] * Math.PI) / 180)) / (512 * 2 ** map.getZoom()), cropW,
       fires: firms.on ? countIn(rect, ['cy-firms'], (f) => f.geometry.coordinates.join(',')) : 0,
       ships: ais.on ? countIn(rect, ['cy-ais', 'cy-ais-dot'], (f) => f.properties.mmsi || f.geometry.coordinates.join(',')) : 0,
+      quakes: quakes.on ? countIn(rect, ['cy-quakes'], (f) => f.properties.id) : 0,
       aircraft: adsb.on ? countIn(rect, ['cy-adsb'], (f) => f.properties.x) : 0,
       military: adsb.on ? countIn(rect, ['cy-adsb'], (f) => (f.properties.k === 0 ? f.properties.x : null)) : 0,
       reports: countIn(rect, ['cy-intel'], (f) => f.properties.id),
@@ -394,6 +396,7 @@ function onMapLines(shot, maxScenes = 2) {
     lines.push(['VS AIS', d.aisOk ? `${d.match} MATCHED, ${d.dark} DARK CANDIDATE${d.dark === 1 ? '' : 'S'}${d.fixed ? `, ${d.fixed} PERSISTENT` : ''}` : 'NO AIS RECORDED AT THE PASS']);
   }
   if (firms.on) lines.push(['FIRES', `${shot.fires.toLocaleString('en')} FIRMS DETECTION${shot.fires === 1 ? '' : 'S'}, LAST ${firms.win.toUpperCase()}`]);
+  if (quakes.on) lines.push(['QUAKES', `${shot.quakes.toLocaleString('en')} USGS EVENT${shot.quakes === 1 ? '' : 'S'}${quakes.min === 'all' ? '' : ` OF M${quakes.min}+`}, PAST ${quakes.win.toUpperCase()}`]);
   if (adsb.on) lines.push(['AIRCRAFT', `${shot.aircraft.toLocaleString('en')} ADS-B POSITION${shot.aircraft === 1 ? '' : 'S'}${shot.military ? `, ${shot.military} MILITARY` : ''}`]);
   if (ais.on) lines.push(['SHIPS', `${shot.ships.toLocaleString('en')} AIS POSITION${shot.ships === 1 ? '' : 'S'}`]);
   if (shot.reports > 1) lines.push(['REPORTS', `${shot.reports - 1} OTHER PLACE${shot.reports === 2 ? '' : 'S'} WITH REPORTS`]);
@@ -419,6 +422,7 @@ function boardCredits(shot, lead = []) {
     parts.push('SHIP DETECTION: CHEYENNE, WITH ESA WORLDCOVER 2021 (CC BY 4.0)');
   }
   if (firms.on) parts.push('FIRES: NASA FIRMS');
+  if (quakes.on) parts.push('EARTHQUAKES: USGS');
   if (adsb.on) {
     const feeds = ((adsb.meta && adsb.meta.feeds) || []).filter((f) => f.status === 'RECEIVING').map((f) => f.label);
     parts.push(`AIRCRAFT: ADS-B VIA ${feeds.length ? feeds.join(', ') : 'ADSB.FI'} (COMMUNITY RECEIVERS)`);

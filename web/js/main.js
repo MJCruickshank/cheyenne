@@ -11,6 +11,7 @@ import { initFirms, setFirms, firms } from './firms.js';
 import { initIntel, intel } from './intel.js';
 import { initAis, setAis, ais } from './ais.js';
 import { initAdsb, setAdsb, adsb } from './adsb.js';
+import { initQuakes, setQuakes, quakes } from './quakes.js';
 import { initShips } from './ships.js';
 import { initBurns } from './burns.js';
 import { initCcd } from './ccd.js';
@@ -45,7 +46,7 @@ function readHash() {
   const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(q.get(k) || '') ? q.get(k) : null);
   return {
     ll: nums('ll', 2), z: nums('z', 1), tgt: nums('tgt', 2), c: q.get('c'), bm: q.get('bm'), area: ringOf(q.get('area')),
-    past: nums('past', 1), ahead: nums('ahead', 1), from: day('from'), to: day('to'), fire: q.get('fire'), ais: q.get('ais'), air: q.get('air'),
+    past: nums('past', 1), ahead: nums('ahead', 1), from: day('from'), to: day('to'), fire: q.get('fire'), ais: q.get('ais'), air: q.get('air'), eq: q.get('eq'),
   };
 }
 
@@ -64,6 +65,7 @@ function writeHash() {
     if (S.basemap === 'live') q.set('bm', `live-${S.live}`);
     if (firms.on) q.set('fire', firms.src === 'all' ? firms.win : `${firms.win}-${firms.src}`);
     if (ais.on) q.set('ais', `${ais.ships ? 's' : ''}${ais.cov ? 'c' : ''}` || 'on');
+    if (quakes.on) q.set('eq', `${quakes.win}-${quakes.min}`);
     if (adsb.on) q.set('air', `${adsb.trails ? 't' : ''}${adsb.colour === 'alt' ? 'a' : ''}${adsb.ground ? '' : 'g'}` || 'on');
     if (S.custom && S.from && S.to) { q.set('from', S.from); q.set('to', S.to); } else if (S.pastDays !== 7) q.set('past', S.pastDays);
     if (S.futureDays !== 7) q.set('ahead', S.futureDays);
@@ -108,6 +110,7 @@ async function boot() {
   initFirms();
   initAis();
   initAdsb();
+  initQuakes();
   initShips();
   initBurns();
   initCcd();
@@ -128,6 +131,7 @@ async function boot() {
   on('firms', writeHash);
   on('ais', writeHash);
   on('adsb', writeHash);
+  on('quakes', writeHash);
   on('results', () => { plotAOI(S.resultMeta.aoi); writeHash(); });
   map.on('moveend', writeHash);
 
@@ -141,6 +145,10 @@ async function boot() {
   if (hash.fire) {
     const [win, src] = hash.fire.split('-');
     if (['24h', '48h', '7d'].includes(win)) setFirms({ on: true, win, src: ['viirs', 'modis'].includes(src) ? src : 'all' });
+  }
+  if (hash.eq) {
+    const [win, min] = hash.eq.split('-');
+    setQuakes({ on: true, win: ['hour', 'day', 'week', 'month'].includes(win) ? win : 'day', min: ['all', '2.5', '4.5'].includes(min) ? min : '2.5' });
   }
   if (hash.air) setAdsb({ on: true, trails: hash.air.includes('t'), colour: hash.air.includes('a') ? 'alt' : 'type', ground: !hash.air.includes('g') });
   if (hash.ais) setAis({ on: true, ships: hash.ais.includes('s'), cov: hash.ais.includes('c') });
