@@ -689,6 +689,11 @@ Extending it:
 
 ## Credits and licences
 
+Cheyenne's own code is released under the [MIT License](LICENSE). The licence covers the code
+only. Satellite imagery, AIS and other data the board shows, the basemaps, and the screenshots in
+this README remain under their providers' terms (see below), and some imagery is licensed for
+non-commercial use only.
+
 Cheyenne bundles these third-party components; their licence texts are in
 [`web/vendor/licenses/`](web/vendor/licenses/):
 
