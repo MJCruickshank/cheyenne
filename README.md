@@ -133,6 +133,7 @@ Options:
 | --- | --- | --- |
 | `--port` | `8642` | Port to serve on |
 | `--host` | `127.0.0.1` | Interface to bind. `0.0.0.0` exposes the board to your network |
+| `--allow-host` | none | Another host name to serve the board under, such as `mybox.local`. Repeat for more. `localhost` and IP addresses always work |
 | `--intel-budget` | `0.65` | Default daily spending cap, in US dollars, for Intel place extraction |
 
 ### Optional extras
@@ -830,8 +831,15 @@ feeds, and full-resolution NISAR products.
   under cloud on every date are missed, and flooding or clearing can look like burns.
 - **Annotations** live in this browser's storage, so they are not shared between browsers or
   machines; export them as GeoJSON to keep or move them.
-- **Local use.** The server has no user accounts or access control. It binds to `127.0.0.1` by
-  default; do not expose it to the internet.
+- **Local use.** The server has no user accounts. It binds to `127.0.0.1` by default; do not expose
+  it to the internet. It turns away other web pages that try to use it:
+  - It answers only to `localhost`, IP addresses and names given with `--allow-host`. This blocks
+    DNS rebinding, where a site points its own name at your machine.
+  - The API accepts only requests from the board's own pages. They must carry the session cookie
+    those pages set, and the browser must not mark them as cross-site.
+  - Changes must also come from the board's own origin.
+  - The cookie's secret is kept in `.cache/session-token`, so pages keep working across restarts.
+    If the board reports "forbidden: reload the page", reload it.
 
 ## Project layout
 
@@ -885,7 +893,7 @@ docs/screenshots/      Images used in this README
 Created at runtime and ignored by git:
 
 ```
-.cache/                Downloaded elements, plans, fire files, model fields, camera lists, release indexes and the gazetteer (safe to delete)
+.cache/                Downloaded elements, plans, fire files, model fields, camera lists, release indexes, the gazetteer and the session secret (safe to delete)
 data/                  Intel channel list and stored posts; AIS coverage counts and recording archive
 .venv/                 Optional Python environment for the AIS and Intel features
 ```

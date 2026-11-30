@@ -20,7 +20,12 @@ small JSON API that does the things a browser cannot do politely or at all:
   /api/opendata   open high-resolution imagery releases over an area (see opendata.py)
   /api/nisar      windows of NISAR geocoded SLCs for coherent change detection (see nisar.py)
 
-Run:  python3 server.py [--port 8642] [--host 127.0.0.1]
+Every /api/ request must come from the board itself: the Host must be one this server answers to
+(localhost, an IP address, or a name given with --allow-host), the browser must not mark the request
+as cross-site, and it must carry the session cookie that the board's pages set. Requests that fetch,
+decode or stream upstream data share a small pool of slots, so they cannot pile up without limit.
+
+Run:  python3 server.py [--port 8642] [--host 127.0.0.1] [--allow-host NAME]
 """
 
 import argparse
@@ -29,10 +34,13 @@ import calendar
 import csv
 import gzip
 import heapq
+import hmac
+import ipaddress
 import json
 import math
 import os
 import re
+import secrets
 import ssl
 import sys
 import threading
@@ -42,6 +50,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import adsb
@@ -93,6 +102,59 @@ GEO_GIBS_MAX_AGE = 10 * 60
 
 os.makedirs(os.path.join(CACHE, "plans"), exist_ok=True)
 os.makedirs(os.path.join(CACHE, "firms"), exist_ok=True)
+
+# --------------------------------------------------------------------------- access
+
+# Host names this server answers to, besides IP addresses. A page on any other name could be a DNS
+# rebinding attack: a site whose name has been pointed at this machine to reach the API.
+ALLOWED_HOSTS = {"localhost"}
+HOST_HEADER = re.compile(r"^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.\-]+))(?::(\d{1,5}))?$")
+
+# Upstream work runs in a few slots at a time; a request waits for a slot, then gives up with 503.
+HEAVY_ROUTES = ("/api/tle", "/api/plans", "/api/firms", "/api/geo", "/api/meteo", "/api/cams",
+                "/api/opendata", "/api/nisar/")
+STREAM_ROUTES = ("/api/download", "/api/export")
+HEAVY = threading.BoundedSemaphore(8)
+STREAMS = threading.BoundedSemaphore(3)
+HEAVY_WAIT, STREAM_WAIT = 30, 10
+
+
+def _session_token():
+    """The secret in the board's session cookie. Kept on disk (owner-only) so restarts keep pages working."""
+    path = os.path.join(CACHE, "session-token")
+    try:
+        with open(path) as f:
+            token = f.read().strip()
+        if len(token) >= 32:
+            os.chmod(path, 0o600)
+            return token
+    except OSError:
+        pass
+    token = secrets.token_urlsafe(32)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(token)
+    os.replace(tmp, path)
+    return token
+
+
+SESSION = _session_token()
+
+
+def host_allowed(raw):
+    """True if a Host header names this server: localhost, an IP address or an --allow-host name."""
+    m = HOST_HEADER.match(raw or "")
+    if not m:
+        return False
+    name = (m.group(1) or m.group(2)).lower().rstrip(".")
+    if m.group(2) and name in ALLOWED_HOSTS:
+        return True
+    try:
+        ipaddress.ip_address(name)     # an address cannot be rebound: the page really is on it
+        return True
+    except ValueError:
+        return False
 
 
 # --------------------------------------------------------------------------- http
@@ -585,13 +647,20 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=WEB, **kw)
 
     def log_message(self, fmt, *args):
-        if "/api/" in (args[0] if args else ""):
+        if "/api/" in (str(args[0]) if args else ""):
             log(self.address_string(), fmt % args)
 
     def end_headers(self):
-        if not self.path.startswith("/api/"):
+        if not getattr(self, "path", "/api/").startswith("/api/"):     # errors on a bad request line come before path and headers
             self.send_header("Cache-Control", "no-cache")
+            headers = getattr(self, "headers", None)
+            if headers is not None and host_allowed(headers.get("Host")):
+                # The board's pages hand the browser the session cookie its API requests must carry.
+                self.send_header("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (self.cookie_name(), SESSION))
         super().end_headers()
+
+    def cookie_name(self):
+        return "cheyenne_%d" % self.server.server_address[1]     # cookies are shared across ports
 
     def send_json(self, obj, status=200):
         self.send_bytes(json.dumps(obj, separators=(",", ":")).encode(), "application/json", status)
@@ -634,20 +703,56 @@ class Handler(SimpleHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True      # the user cancelled the download
 
-    def same_site(self):
-        """Refuse requests that another web page makes to this local server."""
+    def refused(self, write=False):
+        """Why this request must be turned away, or None. Every API request must come from the board."""
+        host = self.headers.get("Host", "")
+        if not host_allowed(host):
+            return 421, "this server does not answer to that host name (start it with --allow-host NAME)"
+        if not self.path.startswith("/") or self.path.startswith("//"):
+            return 400, "bad request"        # keeps the path checked here the same as the one served
+        if not self.path.startswith("/api/"):
+            return None
         site = self.headers.get("Sec-Fetch-Site")
         if site and site not in ("same-origin", "none"):
-            return False
+            return 403, "forbidden"
         origin = self.headers.get("Origin")
-        return not origin or urllib.parse.urlparse(origin).netloc == self.headers.get("Host")
+        if origin and origin.lower() not in ("http://" + host.lower(), "https://" + host.lower()):
+            return 403, "forbidden"
+        if write and not origin:
+            return 403, "forbidden"
+        try:
+            jar = SimpleCookie(self.headers.get("Cookie", ""))
+        except CookieError:
+            jar = {}
+        sent = jar[self.cookie_name()].value if self.cookie_name() in jar else ""
+        if not hmac.compare_digest(sent.encode(), SESSION.encode()):
+            return 403, "forbidden: reload the page"
+        return None
+
+    def refuse(self, status, message):
+        if status == 421:
+            log("refused a request for host", repr(self.headers.get("Host", ""))[:80])
+        if self.path.startswith("/api/"):
+            return self.send_json({"error": message}, status)
+        return self.send_bytes((message + "\n").encode(), "text/plain; charset=utf-8", status)
+
+    def do_HEAD(self):
+        why = self.refused()
+        if why:
+            return self.refuse(*why)
+        if self.path.startswith("/api/"):
+            return self.send_json({"error": "method not allowed"}, 405)
+        return super().do_HEAD()
 
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
         try:
+            why = self.refused(write=True)
+            if why:
+                return self.refuse(*why)
             if url.path not in ("/api/intel", "/api/ais", "/api/adsb"):
                 return self.send_json({"error": "not found"}, 404)
-            if not self.same_site() or "application/json" not in self.headers.get("Content-Type", ""):
+            if "application/json" not in self.headers.get("Content-Type", ""):
                 return self.send_json({"error": "forbidden"}, 403)
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length < 16384:
@@ -673,22 +778,35 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"error": str(e) or e.__class__.__name__}, 502)
 
     def do_GET(self):
+        why = self.refused()
+        if why:
+            return self.refuse(*why)
         url = urllib.parse.urlparse(self.path)
         if not url.path.startswith("/api/"):
             return super().do_GET()
+        if url.path in STREAM_ROUTES:
+            slot, wait = STREAMS, STREAM_WAIT
+        elif url.path.startswith(HEAVY_ROUTES):
+            slot, wait = HEAVY, HEAVY_WAIT
+        else:
+            return self.api_get(url)
+        if not slot.acquire(timeout=wait):
+            return self.send_json({"error": "the server is busy: try again shortly"}, 503)
+        try:
+            return self.api_get(url)
+        finally:
+            slot.release()
+
+    def api_get(self, url):
         q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
         try:
             if url.path.startswith("/api/intel"):
-                if not self.same_site():
-                    return self.send_json({"error": "forbidden"}, 403)
                 if url.path == "/api/intel/post":
                     return self.send_json(INTEL.post_text(q.get("k", "")))
                 if url.path == "/api/intel/groups":
                     return self.send_json(INTEL.groups_info())
                 return self.send_json(INTEL.snapshot(int(q.get("since", "0")), watching=not q.get("peek")))
             if url.path.startswith("/api/ais"):
-                if not self.same_site():
-                    return self.send_json({"error": "forbidden"}, 403)
                 if url.path == "/api/ais/ship":
                     return self.send_json(AIS.ship(int(q.get("mmsi", "0"))))
                 if url.path == "/api/ais/coverage":
@@ -713,8 +831,6 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(AIS.meta(box, view))
                 return self.send_bytes(AIS.geojson(box, view), "application/geo+json")
             if url.path.startswith("/api/adsb"):
-                if not self.same_site():
-                    return self.send_json({"error": "forbidden"}, 403)
                 if url.path == "/api/adsb/aircraft":
                     return self.send_json(ADSB.aircraft(q.get("hex", "")))
                 if url.path == "/api/adsb/find":
@@ -727,8 +843,6 @@ class Handler(SimpleHTTPRequestHandler):
                     view[0], view[2] = [v if -180 <= v <= 180 else adsb.wrap(v) for v in (view[0], view[2])]
                 return self.send_json(ADSB.snapshot(view, trails=q.get("trails") == "1"))
             if url.path.startswith("/api/nisar/"):
-                if not self.same_site():
-                    return self.send_json({"error": "forbidden"}, 403)
                 try:
                     if url.path == "/api/nisar/status":
                         return self.send_json(NISAR.status())
@@ -838,9 +952,16 @@ def main():
     ap = argparse.ArgumentParser(description="Cheyenne OSINT tracking board")
     ap.add_argument("--host", default="127.0.0.1", help="interface to bind (default: local only)")
     ap.add_argument("--port", type=int, default=8642)
+    ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                    help="also answer to this host name, e.g. mybox.local (repeatable). "
+                         "localhost and IP addresses are always accepted")
     ap.add_argument("--intel-budget", type=float, default=0.65, metavar="USD",
                     help="default daily spending cap for Intel place extraction (default: 0.65)")
     args = ap.parse_args()
+    for name in args.allow_host + [args.host]:
+        name = name.strip().strip("[]").lower().rstrip(".")
+        if name and HOST_HEADER.match(name):
+            ALLOWED_HOSTS.add(name)
     global INTEL, AIS, ADSB, OPENDATA, NISAR, METEO, CAMS
     INTEL = intel.Intel(ROOT, CACHE, http_get, log, ssl_context=SSL_CTX, daily_budget=args.intel_budget)
     AIS = ais.AIS(ROOT, log, ssl_context=SSL_CTX)
