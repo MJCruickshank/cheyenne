@@ -38,9 +38,9 @@ export const S = {
   hovered: null,              // record id
   rendered: new Map(),        // record id -> { rec, viz, quality, opacity }
 
-  basemap: 'vector',          // 'vector' | 'imagery' | 'live'
+  basemap: 'vector',          // 'vector' | 'imagery' | 'meteo'
   imagery: 'esri',            // provider used when basemap is 'imagery'
-  live: 'geocolour',          // variant used when basemap is 'live'
+  meteo: 'geocolour',         // variant used when basemap is 'meteo'
   showGrid: true,
   showNight: true,
 };

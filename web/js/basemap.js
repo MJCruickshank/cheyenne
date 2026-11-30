@@ -148,10 +148,10 @@ export function boardStyle() {
   };
 }
 
-/** Restyle the vector linework for the board ('vector'), a satellite basemap ('imagery') or live weather imagery ('live'). */
+/** Restyle the vector linework for the board ('vector'), a satellite basemap ('imagery') or the weather view ('meteo'). */
 export function applyBasemap(map, mode) {
   const img = mode !== 'vector';
-  const live = mode === 'live';
+  const live = mode === 'meteo';
   map.setLayoutProperty('imagery', 'visibility', mode === 'imagery' ? 'visible' : 'none');
   map.setPaintProperty('water', 'fill-opacity', img ? 0 : 1);
   map.setPaintProperty('coast-glow', 'line-opacity', img ? 0 : 0.45);

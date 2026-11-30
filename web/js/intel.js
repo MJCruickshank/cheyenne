@@ -463,7 +463,7 @@ function feedRow(p, onclick) {
 function renderBadge() {
   $('#intel-badge').textContent = intel.unseen ? String(intel.unseen) : '';
   $('#tab-intel').classList.toggle('alerting', intel.unseen > 0);
-  document.title = `${intel.unseen ? `(${intel.unseen}) ` : ''}CHEYENNE // EO Tracking Board`;
+  document.title = `${intel.unseen ? `(${intel.unseen}) ` : ''}CHEYENNE // OSINT Tracking Board`;
 }
 
 function renderHead() {

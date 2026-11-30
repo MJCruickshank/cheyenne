@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CHEYENNE // EO Tracking Board</title>
+<title>CHEYENNE // OSINT Tracking Board</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23010608'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%236ef2d6' stroke-width='2'/%3E%3Cpath d='M3 22 Q16 4 29 22' fill='none' stroke='%23ffb300' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -18,11 +18,17 @@
     <div class="brand-mark" aria-hidden="true"></div>
     <div>
       <h1>CHEYENNE</h1>
-      <div class="brand-sub">EARTH OBSERVATION TRACKING BOARD</div>
+      <div class="brand-sub">OSINT TRACKING BOARD</div>
     </div>
   </div>
 
-  <div class="lamps" id="lamps" aria-label="Data link status"></div>
+  <div class="dropdown" id="links">
+    <button id="btn-links" aria-haspopup="true" aria-expanded="false" aria-controls="links-menu" title="Data links"><i id="links-lamp" class="lamp-i"></i>LINKS <span id="links-ct" class="links-ct"></span></button>
+    <div id="links-menu" class="panel" role="menu" hidden>
+      <div class="om-group">DATA LINKS</div>
+      <div id="lamps" aria-label="Data link status"></div>
+    </div>
+  </div>
 
   <form id="gazetteer" autocomplete="off">
     <label for="gaz-input">LOCATE</label>
@@ -35,49 +41,88 @@
     <div class="clock-sub"><span id="clock-date">-- --- ----</span> <span id="clock-mode" class="tag">LIVE</span></div>
   </div>
 
-  <div class="timectl" role="group" aria-label="Simulation clock">
-    <button data-jump="-3600" title="Back one hour">-1H</button>
-    <button data-jump="-600" title="Back ten minutes">-10M</button>
-    <button id="btn-live" class="on" title="Return to real time">LIVE</button>
-    <button data-jump="600" title="Forward ten minutes">+10M</button>
-    <button data-jump="3600" title="Forward one hour">+1H</button>
-    <span class="sep"></span>
-    <button data-rate="1" class="on" title="Real time">1X</button>
-    <button data-rate="60" title="One minute per second">60X</button>
-    <button data-rate="600" title="Ten minutes per second">600X</button>
+  <div class="ctlgroup" id="time-group">
+    <span class="cap">TIME</span>
+    <div class="timectl" role="group" aria-label="Board clock">
+      <button data-jump="-86400" class="past-day" title="Back one day">-1D</button>
+      <button data-jump="-3600" title="Back one hour">-1H</button>
+      <button data-jump="-600" title="Back ten minutes">-10M</button>
+      <button id="btn-live" class="on" title="Return to real time">LIVE</button>
+      <button data-jump="600" class="ahead" title="Forward ten minutes">+10M</button>
+      <button data-jump="3600" class="ahead" title="Forward one hour">+1H</button>
+    </div>
   </div>
 
-  <div class="mapctl" role="group" aria-label="Board display">
-    <button id="btn-base-vector" class="on" title="Vector board">VECTOR</button>
-    <button id="btn-base-imagery" title="Satellite imagery basemap">IMAGERY</button>
-    <button id="btn-base-live" title="Newest imagery from the geostationary weather satellites">LIVE</button>
-    <select id="base-variant" aria-label="Basemap source" hidden></select>
-    <span class="sep"></span>
-    <button id="btn-grat" class="on" title="Latitude / longitude graticule">GRID</button>
-    <button id="btn-night" class="on" title="Day / night terminator">NIGHT</button>
-    <button id="btn-crt" class="on" title="Display scanlines">CRT</button>
-    <span class="sep"></span>
-    <button id="btn-ruler" title="Measure a distance (or right-click the globe)">RULER</button>
-    <button id="btn-card" title="Make a share card of the current view">CARD</button>
+  <div class="ctlgroup">
+    <span class="cap">VISUALISATION</span>
+    <div class="mapctl" role="group" aria-label="Visualisation">
+      <button id="btn-base-vector" class="on" title="Vector board">VECTOR</button>
+      <button id="btn-base-imagery" title="Satellite imagery basemap">IMAGERY</button>
+      <button id="btn-base-meteo" title="Weather: geostationary satellite imagery, wind and temperature, at the board time">METEO</button>
+      <select id="base-variant" aria-label="Visualisation product" hidden></select>
+    </div>
+  </div>
+
+  <div class="ctlgroup">
+    <span class="cap">BOARD</span>
+    <div class="mapctl" role="group" aria-label="Board options and tools">
+      <div class="dropdown">
+        <button id="btn-options" aria-haspopup="true" aria-expanded="false" aria-controls="options-menu" title="Display options and clock speed">OPTIONS <span id="opt-rate" class="opt-rate" hidden></span><span class="caret" aria-hidden="true"></span></button>
+        <div id="options-menu" class="panel" role="menu" hidden>
+          <div class="om-group">DISPLAY</div>
+          <button id="btn-grat" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>GRID<span>LATITUDE / LONGITUDE LINES</span></button>
+          <button id="btn-night" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>NIGHT<span>DAY / NIGHT TERMINATOR</span></button>
+          <button id="btn-crt" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>CRT<span>DISPLAY SCANLINES</span></button>
+          <div class="om-group">CLOCK SPEED</div>
+          <div class="om-rates" role="group" aria-label="Clock speed">
+            <button data-rate="1" class="on" title="Real time">1X</button>
+            <button data-rate="60" title="One minute per second">60X</button>
+            <button data-rate="600" title="Ten minutes per second">600X</button>
+          </div>
+          <div class="om-note" id="om-note">SPEEDS UP THE BOARD CLOCK: SATELLITES, TRACKS AND, IN METEO, THE WEATHER.</div>
+          <div class="om-group">TOOLS</div>
+          <button id="btn-ruler" class="om-check om-act" role="menuitem" title="Measure a distance (or right-click the globe)"><i></i>RULER<span>MEASURE A DISTANCE</span></button>
+        </div>
+      </div>
+      <button id="btn-card" title="Make a share card of the current view">CARD</button>
+    </div>
   </div>
 </header>
 
 <aside id="roster" class="panel" aria-label="Trackable assets, Intel and layers">
   <div class="panel-tabs" role="tablist">
-    <button id="tab-assets" class="on" role="tab" aria-controls="pane-assets" title="Satellites, live ships and aircraft, and hazards">TRACKABLE ASSETS</button>
+    <button id="tab-assets" class="on" role="tab" aria-controls="pane-assets" title="Satellites, ships and aircraft, cameras and hazards">TRACKABLE ASSETS</button>
     <button id="tab-intel" role="tab" aria-controls="pane-intel" title="Telegram channel monitor">INTEL <span id="intel-badge" class="ct"></span></button>
     <button id="tab-layers" role="tab" aria-controls="pane-layers" title="Everything on the map, and the map tools">LAYERS <span id="layers-count" class="ct"></span></button>
   </div>
   <div class="pane" id="pane-assets" role="tabpanel">
-    <div class="sec-head" title="Satellite fleets"><b>ORBITAL</b><span><span id="roster-count"></span> SATELLITES ON BOARD</span></div>
-    <div class="panel-body" id="roster-body"></div>
-    <div class="sec-head" title="Ships and aircraft broadcasting their own positions"><b>SEA AND AIR</b><span>LIVE TRANSPONDERS</span></div>
-    <div class="overlays" id="ais-block" aria-label="Ship tracking overlay"></div>
-    <div class="overlays" id="adsb-block" aria-label="Aircraft tracking overlay"></div>
-    <div class="sec-head" title="Fires seen by satellites, and earthquakes"><b>HAZARDS</b><span>FIRES AND EARTHQUAKES</span></div>
-    <div class="overlays" id="firms-block" aria-label="Thermal detection overlay"></div>
-    <div class="overlays" id="quake-block" aria-label="Earthquake overlay and alerts"></div>
-    <div class="panel-foot" id="roster-foot"></div>
+    <section class="asect" id="sect-orbital">
+      <button class="sec-head" aria-expanded="false" aria-controls="sect-orbital-body" title="Satellite fleets"><i class="chev" aria-hidden="true"></i><b>ORBITAL</b><span><span id="roster-count"></span> SATELLITES ON BOARD</span></button>
+      <div class="sec-body" id="sect-orbital-body" hidden>
+        <div class="panel-body" id="roster-body"></div>
+        <div class="panel-foot" id="roster-foot"></div>
+      </div>
+    </section>
+    <section class="asect" id="sect-seaair">
+      <button class="sec-head" aria-expanded="false" aria-controls="sect-seaair-body" title="Ships and aircraft broadcasting their own positions"><i class="chev" aria-hidden="true"></i><b>SEA AND AIR</b><span class="sec-sum">LIVE TRANSPONDERS</span></button>
+      <div class="sec-body" id="sect-seaair-body" hidden>
+        <div class="overlays" id="ais-block" aria-label="Ship tracking overlay"></div>
+        <div class="overlays" id="adsb-block" aria-label="Aircraft tracking overlay"></div>
+      </div>
+    </section>
+    <section class="asect" id="sect-ground">
+      <button class="sec-head" aria-expanded="false" aria-controls="sect-ground-body" title="Open traffic and road-weather cameras"><i class="chev" aria-hidden="true"></i><b>GROUND</b><span class="sec-sum">LIVE CAMERAS</span></button>
+      <div class="sec-body" id="sect-ground-body" hidden>
+        <div class="overlays" id="ground-block" aria-label="Live camera overlay"></div>
+      </div>
+    </section>
+    <section class="asect" id="sect-hazards">
+      <button class="sec-head" aria-expanded="false" aria-controls="sect-hazards-body" title="Fires seen by satellites, and earthquakes"><i class="chev" aria-hidden="true"></i><b>HAZARDS</b><span class="sec-sum">FIRES AND EARTHQUAKES</span></button>
+      <div class="sec-body" id="sect-hazards-body" hidden>
+        <div class="overlays" id="firms-block" aria-label="Thermal detection overlay"></div>
+        <div class="overlays" id="quake-block" aria-label="Earthquake overlay and alerts"></div>
+      </div>
+    </section>
   </div>
   <div class="pane" id="pane-intel" role="tabpanel" hidden>
     <div id="intel-head"></div>
@@ -120,7 +165,7 @@
 <div id="boot">
   <div class="boot-box">
     <div class="boot-title">CHEYENNE</div>
-    <div class="boot-sub">EARTH OBSERVATION TRACKING BOARD</div>
+    <div class="boot-sub">OSINT TRACKING BOARD</div>
     <pre id="boot-log"></pre>
   </div>
 </div>

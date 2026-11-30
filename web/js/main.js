@@ -12,6 +12,8 @@ import { initIntel, intel } from './intel.js';
 import { initAis, setAis, ais } from './ais.js';
 import { initAdsb, setAdsb, adsb } from './adsb.js';
 import { initQuakes, setQuakes, quakes } from './quakes.js';
+import { initGround, setCams, cams } from './ground.js';
+import { initSections } from './sections.js';
 import { initShips } from './ships.js';
 import { initBurns } from './burns.js';
 import { initCcd } from './ccd.js';
@@ -19,8 +21,9 @@ import { initDraw } from './draw.js';
 import { initAnnotations } from './annotations.js';
 import { initLayers } from './layers.js';
 import { initCards } from './cards.js';
+import { initWeather } from './weather.js';
 import { IMAGERY } from './basemap.js';
-import { LIVE } from './live.js';
+import { METEO } from './meteo.js';
 import { currentAOI } from './archive.js';
 import { installProtocol } from './cog.js';
 import { initLamps, setLamp, bootLine, bootDone } from './hud.js';
@@ -46,7 +49,7 @@ function readHash() {
   const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(q.get(k) || '') ? q.get(k) : null);
   return {
     ll: nums('ll', 2), z: nums('z', 1), tgt: nums('tgt', 2), c: q.get('c'), bm: q.get('bm'), area: ringOf(q.get('area')),
-    past: nums('past', 1), ahead: nums('ahead', 1), from: day('from'), to: day('to'), fire: q.get('fire'), ais: q.get('ais'), air: q.get('air'), eq: q.get('eq'),
+    past: nums('past', 1), ahead: nums('ahead', 1), from: day('from'), to: day('to'), fire: q.get('fire'), ais: q.get('ais'), air: q.get('air'), eq: q.get('eq'), cam: q.get('cam'),
   };
 }
 
@@ -62,10 +65,11 @@ function writeHash() {
     if (S.target) q.set('tgt', `${S.target[0]},${S.target[1]}`);
     if (S.targetArea) q.set('area', S.targetArea.map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join(';'));
     if (S.basemap === 'imagery') q.set('bm', S.imagery);
-    if (S.basemap === 'live') q.set('bm', `live-${S.live}`);
+    if (S.basemap === 'meteo') q.set('bm', `meteo-${S.meteo}`);
     if (firms.on) q.set('fire', firms.src === 'all' ? firms.win : `${firms.win}-${firms.src}`);
     if (ais.on) q.set('ais', `${ais.ships ? 's' : ''}${ais.cov ? 'c' : ''}` || 'on');
     if (quakes.on) q.set('eq', `${quakes.win}-${quakes.min}`);
+    if (cams.on) q.set('cam', cams.show);
     if (adsb.on) q.set('air', `${adsb.trails ? 't' : ''}${adsb.colour === 'alt' ? 'a' : ''}${adsb.ground ? '' : 'g'}` || 'on');
     if (S.custom && S.from && S.to) { q.set('from', S.from); q.set('to', S.to); } else if (S.pastDays !== 7) q.set('past', S.pastDays);
     if (S.futureDays !== 7) q.set('ahead', S.futureDays);
@@ -111,6 +115,7 @@ async function boot() {
   initAis();
   initAdsb();
   initQuakes();
+  initGround();
   initShips();
   initBurns();
   initCcd();
@@ -119,7 +124,9 @@ async function boot() {
   initUI();
   initIntel();
   initCards();
+  initWeather();
   initLayers();
+  initSections();
 
   on('results', () => { plotFootprints(); plotHighlights(); });
   on('selected', plotHighlights);
@@ -132,14 +139,15 @@ async function boot() {
   on('ais', writeHash);
   on('adsb', writeHash);
   on('quakes', writeHash);
+  on('cams', writeHash);
   on('results', () => { plotAOI(S.resultMeta.aoi); writeHash(); });
   map.on('moveend', writeHash);
 
   startLoop((now) => emit('tick', now));
 
   if (hash.bm) {
-    const live = hash.bm.match(/^live(?:-(\w+))?$/);
-    if (live) emit('set-basemap', ['live', LIVE[live[1]] ? live[1] : undefined]);
+    const meteo = hash.bm.match(/^(?:meteo|live)(?:-(\w+))?$/);          // "live-" is the old name
+    if (meteo) emit('set-basemap', ['meteo', METEO[meteo[1]] ? meteo[1] : undefined]);
     else if (hash.bm === 'imagery' || IMAGERY[hash.bm]) emit('set-basemap', ['imagery', IMAGERY[hash.bm] ? hash.bm : 'esri']);
   }
   if (hash.fire) {
@@ -150,6 +158,7 @@ async function boot() {
     const [win, min] = hash.eq.split('-');
     setQuakes({ on: true, win: ['hour', 'day', 'week', 'month'].includes(win) ? win : 'day', min: ['all', '2.5', '4.5'].includes(min) ? min : '2.5' });
   }
+  if (hash.cam) setCams({ on: true, show: ['all', 'video', 'live'].includes(hash.cam) ? hash.cam : 'all' });
   if (hash.air) setAdsb({ on: true, trails: hash.air.includes('t'), colour: hash.air.includes('a') ? 'alt' : 'type', ground: !hash.air.includes('g') });
   if (hash.ais) setAis({ on: true, ships: hash.ais.includes('s'), cov: hash.ais.includes('c') });
   if (hash.tgt) { S.target = hash.tgt; S.aoiMode = 'target'; if (hash.area) S.targetArea = hash.area; emit('aoi'); }

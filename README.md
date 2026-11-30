@@ -1,11 +1,12 @@
 # Cheyenne
 
-An earth-observation tracking board for open-source investigators of conflict, humanitarian
-crises and natural disasters. An interactive globe shows where imaging satellites are right now,
+An OSINT tracking board for open-source investigators of conflict, humanitarian crises and
+natural disasters. An interactive globe shows where imaging satellites are right now,
 what they have already imaged over a place, and what they are scheduled to image next. Free
 imagery, from Sentinel and Landsat to the sub-metre disaster releases of Vantor and Planet, can be
 drawn on the globe, turned into a time-lapse or saved to disk, and live fire detections, ship
-positions, weather imagery and Telegram reports can be laid over the same map. Ships can be found
+and aircraft positions, earthquakes, weather, public traffic cameras and Telegram reports can be
+laid over the same map. Ships can be found
 in Sentinel-1 radar images and compared with AIS from the moment of the pass, to point out vessels
 that were not broadcasting, and burnt ground can be mapped from Sentinel-2 and followed through
 several dates. The map, any report on it, or any pair of images can be turned into a
@@ -24,6 +25,8 @@ and the core features need no accounts or API keys.
 - [AIS: ship tracking](#ais-ship-tracking)
 - [ADS-B: aircraft tracking](#ads-b-aircraft-tracking)
 - [Earthquakes](#earthquakes)
+- [Ground: live cameras](#ground-live-cameras)
+- [Weather: METEO and point forecasts](#weather-meteo-and-point-forecasts)
 - [Intel: Telegram monitor](#intel-telegram-monitor)
 - [Data sources](#data-sources)
 - [Limitations](#limitations)
@@ -82,22 +85,27 @@ and the core features need no accounts or API keys.
   flight number or registration, a list of military aircraft and emergency squawks in view, and a
   follow mode. Military aircraft show worldwide even
   when the view is too wide to fetch every aircraft.
-- **Live weather view.** The newest full-disc imagery from the geostationary weather satellites,
-  draped on the globe and refreshed every five minutes.
-- **Basemaps.** A vector board, or the Esri World Imagery satellite mosaic.
+- **Live cameras.** About 6,000 public traffic and road-weather cameras in California, London,
+  Finland, Singapore and Hong Kong, on the globe. Click one to watch its live video stream, short
+  clip or latest image in a pop-up, or open it in a tab of its own.
+- **Weather.** `METEO` drapes imagery from the geostationary weather satellites on the globe, live
+  or as it was at any time in the past, or shows wind (animated, at the surface or at jet-stream
+  height) and temperature from the NOAA GFS model. Right-click anywhere for the weather there now,
+  the week's forecast, or its history back to 1940.
+- **Visualisations.** A vector board, the Esri World Imagery satellite mosaic, or `METEO`.
 - **Intel.** Follows public Telegram channels, places each post on the map with an icon for the
   kind of event, and raises an alert when a new located report arrives. Ten ready-made groups of
   ten channels cover the main regions of conflict and crisis, plus cyber security.
 - **Layers and map tools.** A Layers tab lists everything on the map, each removable on its own or
-  all at once. Right-click the globe to set a focus point or draw a focus area, measure distances
-  with the ruler, or add notes, lines, arrows and outlines.
-- **Shareable views.** The address bar records the view, fleet, focus point or area, time window,
-  and which overlays (fires, earthquakes, ships, aircraft) are on.
+  all at once. Right-click the globe to set a focus point or draw a focus area, get the weather,
+  measure distances with the ruler, or add notes, lines, arrows and outlines.
+- **Shareable views.** The address bar records the view, visualisation, fleet, focus point or area,
+  time window, and which overlays (fires, earthquakes, ships, aircraft, cameras) are on.
 
 | | |
 | --- | --- |
 | ![Sentinel-2 scene of Khartoum in false-colour infrared with the download list](docs/screenshots/optical.png) Optical: a Sentinel-2 scene in false-colour infrared | ![Sentinel-1 radar scene of ships at anchor off Suez](docs/screenshots/sar.png) Radar: ships at anchor off Suez in a Sentinel-1 scene |
-| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![Geostationary weather imagery on the globe](docs/screenshots/live.png) Live view from the geostationary weather satellites |
+| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![Geostationary weather imagery on the globe](docs/screenshots/live.png) `METEO`: imagery from the geostationary weather satellites |
 | ![A Vantor Legion image of the Bhote Koshi valley after the August 2026 flood](docs/screenshots/releases.png) Free releases: a 38 cm Vantor image after the 2026 Nepal flood | ![A Sentinel-2 time-lapse of Khartoum being built in the mission panel](docs/screenshots/timelapse.png) Time-lapse: 21 Sentinel-2 dates over Khartoum |
 
 ## Installation
@@ -175,9 +183,10 @@ coordinates are placed on the map.
 
 ## Using the board
 
-1. **Pick a fleet.** The `TRACKABLE ASSETS` tab of the left panel lists every satellite fleet under
-   `ORBITAL`, the live ship and aircraft layers under `SEA AND AIR`, and fires and earthquakes under
-   `HAZARDS`. The coloured lamp shows or hides a fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
+1. **Pick a fleet.** The `TRACKABLE ASSETS` tab of the left panel has four sections, closed until
+   you click their heading: every satellite fleet under `ORBITAL`, the live ship and aircraft layers
+   under `SEA AND AIR`, public cameras under `GROUND`, and fires and earthquakes under `HAZARDS`. A
+   closed heading says which of its layers are on. The coloured lamp shows or hides a fleet on the globe. Clicking the name selects it: its ground tracks and sensor swaths are
    drawn and the mission panel opens on the right.
 2. **Choose an area.** A scan covers the current view once you have zoomed in, or the focus: a
    point or a drawn area. Right-click the globe and choose `SET FOCUS POINT HERE` or
@@ -192,8 +201,9 @@ coordinates are placed on the map.
 4. **Open a footprint.** Click one on the globe, in the list or on the timeline. From there you
    can pick a visualisation, `RENDER ON BOARD`, save bands as GeoTIFF, or save the rendering as a
    PNG. Up to six scenes stay on the board at once.
-5. **Move the clock.** The board runs in real time. The buttons in the top bar jump or accelerate
-   it, and `RUN CLOCK TO PASS` on an upcoming pass moves the board to that moment.
+5. **Move the clock.** The board runs in real time. The `TIME` buttons in the top bar jump it back
+   or forward and `LIVE` returns to real time; `OPTIONS` holds the clock speeds (`1X`, `60X`,
+   `600X`). `RUN CLOCK TO PASS` on an upcoming pass moves the board to that moment.
 6. **Make a time-lapse.** After a Sentinel-2, Sentinel-1, Landsat or NISAR scan, the `TIME-LAPSE`
    section under the results builds a GIF of the focus point (2 to 25 km around it) or of the
    scanned view (up to 160 km across). Choose the visualisation, width and speed; for the radars
@@ -227,15 +237,16 @@ or for lines the length and bearing, as you go.
 ![The Layers tab listing a focus area, scan footprints, a Sentinel-2 scene, FIRMS, satellite tracks and four annotations over Suez](docs/screenshots/layers.png)
 
 - **Layers tab.** The third tab of the left panel lists everything drawn on the map, grouped as
-  focus, scan, imagery, analysis (ship detection, burn scars), overlays (FIRMS, AIS, Intel,
-  satellite tracks) and annotations. Click a name to go to it; `X` removes it.
+  focus, scan, imagery, analysis (ship detection, burn scars), overlays (FIRMS, earthquakes, AIS,
+  aircraft, cameras, Intel, satellite tracks) and annotations. Click a name to go to it; `X` removes it.
   `CLEAR ALL LAYERS` removes everything except annotations, which have their own `CLEAR`. Intel
   markers can be hidden here while the monitor keeps running. The tab's counter shows how many
   layers are on the map.
 - **Right-click menu.** Right-click (or Ctrl-click) the globe for: set the focus point here, draw a
-  focus area from here, clear the focus, measure from here, a note, line, arrow or outline from
-  here, copy the coordinates, and zoom in. A right-drag still rotates the globe.
-- **Ruler.** `RULER` in the top bar (or the menu) measures along one or more legs, following great
+  focus area from here, clear the focus, the weather here (now and forecast, or history), measure
+  from here, a note, line, arrow or outline from here, copy the coordinates, and zoom in. A
+  right-drag still rotates the globe.
+- **Ruler.** `RULER` under `OPTIONS` in the top bar (or the right-click menu) measures along one or more legs, following great
   circles, with each leg's length and bearing and the total in kilometres and nautical miles.
   Measurements stay on the map until removed.
 - **Annotations.** `NOTE`, `LINE`, `ARROW` and `OUTLINE` (in the Layers tab or the menu) draw in
@@ -245,13 +256,18 @@ or for lines the length and bearing, as you go.
 
 Other controls:
 
-- **Basemap.** `VECTOR`, `IMAGERY` and `LIVE` switch the basemap. `IMAGERY` is the Esri World
-  Imagery mosaic. `LIVE` offers three products, chosen with the picker beside it: `GEOCOLOUR`
-  (true colour by day, infrared at night), `NATURAL` and `INFRARED`.
+- **Visualisation.** `VECTOR`, `IMAGERY` and `METEO` switch what the globe is drawn with.
+  `IMAGERY` is the Esri World Imagery mosaic. `METEO` is described under
+  [Weather](#weather-meteo-and-point-forecasts).
 - **Fires.** The `FIRMS THERMAL DETECTIONS` lamp under `HAZARDS` switches the overlay on.
   Hover a detection for its details; click it to designate it as the focus and scan for imagery.
-- **Display.** `GRID`, `NIGHT` and `CRT` toggle the graticule, the day/night terminator and the
-  scanline effect.
+- **Options.** `OPTIONS` in the top bar opens a menu with `GRID`, `NIGHT` and `CRT` (the graticule,
+  the day/night terminator and the scanline effect), the clock speed and the `RULER`. When the clock
+  runs faster than real time, the speed shows on the button.
+- **Data links.** The `LINKS` lamp beside the title shows the worst state of every data link
+  (orbital elements, archive, tasking, imagery, Intel, AIS, ADS-B, cameras and earthquake alerts):
+  green when all is well, amber when one is working or degraded, red when one is down, with a count.
+  Click it for each link's state.
 
 ### Share cards
 
@@ -590,6 +606,82 @@ What to expect: first locations and magnitudes are automatic and are often revis
 to hours, and small events outside the United States appear only when a network reports them to
 USGS (worldwide coverage is complete from about magnitude 4.5). USGS data is public domain.
 
+## Ground: live cameras
+
+![A live Caltrans stream of the I-110 in Los Angeles playing in the camera viewer, with the camera layer around it](docs/screenshots/cameras.png)
+
+The `LIVE CAMERAS` lamp under `GROUND` in the `TRACKABLE ASSETS` tab puts public cameras on the
+globe: traffic and road-weather cameras that their operators publish openly, with no key. The
+server gathers the camera lists (about 20 seconds the first time, then kept for 12 hours); the
+video and images play straight from each operator.
+
+| Source | Where | Cameras | What you see |
+| --- | --- | --- | --- |
+| Caltrans | California | about 3,400 | live video (about 2,200 cameras), otherwise a still every 2 to 15 minutes |
+| TfL JamCams | London | about 800 | a short video clip, replaced every 5 minutes |
+| Fintraffic (Digitraffic) | Finland | about 800 | road-weather stills every 10 minutes, often several views per camera |
+| LTA (data.gov.sg) | Singapore | varies | expressway stills every minute |
+| HK Transport Department | Hong Kong | about 1,000 | stills every 2 minutes |
+
+- **On the map.** Cameras are blue for live video, violet for clips and white for stills. Where they
+  crowd together they are grouped into a numbered circle; click it to zoom in. `SHOW` limits the
+  map to `VIDEO` (streams and clips) or `LIVE` (streams only), and each source can be switched off
+  in the list.
+- **Watching.** Click a camera to open the viewer: the live stream, clip or image, where it is and
+  which way it faces, when the image was taken (with a warning if a camera seems frozen), and the
+  operator's credit. Cameras with both video and stills, and Finnish cameras with several views,
+  have buttons to switch. If a stream is offline the viewer shows the latest still instead and says
+  so. Drag the viewer by its title; Escape closes it.
+- **A tab of its own.** `OPEN IN NEW TAB` opens the camera full width at `cam.html#<id>`, a page that
+  can be kept open or shared with anyone who can reach your board. `SHOW ON THE BOARD` there goes back
+  to the globe, centred on the camera.
+
+What to expect: these cameras show the present only, whatever the board clock says. Some streams
+and cameras are offline at any moment (about one Caltrans stream in five during testing), and
+operators move, rename and retire cameras. Each operator's terms apply to its images.
+
+## Weather: METEO and point forecasts
+
+![METEO wind over the North Atlantic with the weather card for a point off Brittany](docs/screenshots/meteo.png)
+
+`METEO` in the top bar's `VISUALISATION` group shows the weather on the globe. Choose the product
+with the picker beside it:
+
+- **Satellite imagery.** `GEOCOLOUR` (true colour by day, infrared with city lights at night),
+  `NATURAL` and `INFRARED`, from the geostationary weather satellites: GOES-East and GOES-West
+  through NASA GIBS, and Meteosat and the whole-globe mosaics through EUMETSAT. The legend lists
+  each satellite's frame time.
+- **Model fields.** `WIND` (10 m above the ground), `JET STREAM` (250 hPa, about 10 km up) and
+  `TEMPERATURE` (2 m above the ground), from NOAA's GFS model at 1 degree, every 3 hours. Wind is
+  drawn as streaks that flow with it over a colour scale of its speed. Hover anywhere for the value
+  under the cursor: the temperature, or the wind's speed and the direction it blows from.
+
+In `METEO` the `TIME` buttons look back only: `-1D`, `-1H` and `-10M` appear, the forward steps go,
+and the globe shows the weather as it was at the board time. Each satellite shows its newest frame
+at or before that time, so the Americas and Europe step in 10-minute frames and the whole-globe
+mosaics in 3-hour ones. The model fields show the nearest 3-hourly step of the newest run made
+before that time. Run the clock at `60X` or `600X` (in `OPTIONS`) to play the weather as a loop.
+The clock returns to `LIVE` when it catches up with the present. Satellite frames go back years,
+and model fields go back 30 days.
+
+**Weather at a point.** Right-click anywhere (in any visualisation) and choose
+`WEATHER HERE: NOW AND FORECAST` or `WEATHER HISTORY HERE`. The card shows:
+
+- **Now and forecast.** The current conditions (temperature, feels-like, wind and gusts, humidity,
+  pressure, cloud and precipitation). If the board clock is set back within the last three days,
+  the conditions at that hour are shown instead. Below them, an hourly chart of temperature and
+  precipitation from three days ago to a week ahead (hover for values), and a daily forecast.
+- **History.** Any dates from 1940 to yesterday, up to a year at a time, with shortcuts for
+  yesterday, the last 7 days, 30 days or 12 months, the week around this date last year, and the
+  board's date when the clock is set back. It shows the highest and lowest temperatures, mean,
+  total precipitation, wettest day and strongest gust; an hourly chart for up to 16 days, or daily
+  highs and lows for longer; and a table by day.
+
+Point weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial
+use, no key). Forecasts and recent days come from national weather-service models. Older dates
+come from the ECMWF ERA5 reanalysis, which runs a few days behind and is on a grid of about 9 to
+30 km, so it smooths out mountains, coasts and local extremes.
+
 ## Intel: Telegram monitor
 
 ![The Intel tab: located reports over Ukraine with one report card open](docs/screenshots/intel.png)
@@ -680,7 +772,9 @@ Cost, limits and privacy:
 | Tasking plans | ESA Sentinel acquisition plan KML files |
 | Daily global mosaics | NASA GIBS (MODIS, VIIRS) |
 | Fire detections | NASA FIRMS near-real-time files (VIIRS on NOAA-20/21, MODIS on Terra/Aqua), cached for 20 minutes |
-| Live view | GOES-East/West GeoColor via NASA GIBS; Meteosat and geostationary-ring mosaics via EUMETSAT EUMETView |
+| METEO satellite imagery | GOES-East/West GeoColor via NASA GIBS; Meteosat and geostationary-ring mosaics via EUMETSAT EUMETView |
+| METEO wind and temperature | NOAA GFS 1-degree forecasts from the NOAA Open Data Dissemination bucket on AWS (public, no key), cached on disk |
+| Point weather | Open-Meteo forecast and archive APIs (CC BY 4.0, no key); history from ECMWF ERA5 |
 | Vector basemap | OpenFreeMap (OpenMapTiles schema, OpenStreetMap data) |
 | Imagery basemap | Esri World Imagery |
 | Place search | OpenStreetMap Nominatim |
@@ -688,6 +782,7 @@ Cost, limits and privacy:
 | Ship detection | Sentinel-1 GRD backscatter from the Microsoft Planetary Computer; land mask from ESA WorldCover 2021 (CC BY 4.0) |
 | Ship positions | aisstream.io (free key); Fintraffic Digitraffic (CC BY 4.0, no key); Open Waters AIS, including BarentsWatch and the Norwegian Coastal Administration (NLOD 2.0) and AISHub (no key); Pelyr (free key, Pelyr Data Licence 2.0) |
 | Earthquakes | USGS Earthquake Hazards Program real-time GeoJSON feeds (public domain, no key) |
+| Live cameras | Caltrans CCTV status files; TfL Unified API JamCams; Fintraffic Digitraffic weather cameras (CC BY 4.0); LTA traffic images via data.gov.sg (Singapore Open Data Licence); HK Transport Department via DATA.GOV.HK. All without a key |
 | Aircraft positions | adsb.fi open data (no key; personal, non-commercial use), with adsb.lol as a fallback (no key) |
 | Intel posts | Public Telegram channel previews (`t.me/s/<channel>`) |
 | Intel place names | GeoNames (CC BY 4.0): every place in 35 countries of conflict or crisis, towns over 500 people elsewhere |
@@ -700,8 +795,14 @@ feeds, and full-resolution NISAR products.
 
 - **Predicted passes** for commercial satellites show when a satellite could image a place, not
   whether it will.
-- **Live view.** `GEOCOLOUR` has colour imagery over the Americas, Atlantic, Europe and Africa;
-  Asia and the western Pacific show infrared. The whole-globe mosaics update every 3 hours.
+- **METEO.** `GEOCOLOUR` has colour imagery over the Americas, Atlantic, Europe and Africa; Asia
+  and the western Pacific show infrared. The whole-globe mosaics update every 3 hours. Model fields
+  are 1-degree (about 110 km) and 3-hourly, so they show weather systems, not local winds. Polar
+  caps beyond 85 degrees are not drawn. The wind animation is off when the system asks for reduced
+  motion.
+- **Live cameras** cover only California, London, Finland, Singapore and Hong Kong, the places whose
+  operators publish cameras without a key. They show the present, not the board time, and some are
+  offline at any moment.
 - **The 7-day FIRMS window** downloads about 60 MB on first use and shows the 150,000 strongest
   detections in view; zoom in to see them all.
 - **Downloads are large.** A Sentinel-1 polarisation is roughly 600 MB to 1 GB, and a single
@@ -736,6 +837,8 @@ feeds, and full-resolution NISAR products.
 
 ```
 server.py              Local server: static files plus /api (TLE cache, plan parser, FIRMS cache, download proxy)
+meteo.py               METEO model fields: GFS wind and temperature from AWS, with a small GRIB2 decoder
+ground.py              Live cameras: the camera lists of five open feeds, merged and kept for 12 hours
 intel.py               Intel: Telegram reader, post database, gazetteer, place extraction
 ais.py                 AIS: the four ship feeds, merged ship state, tracks and coverage counts
 aisarchive.py          AIS recording areas: a week of positions on disk, queried by time
@@ -746,6 +849,7 @@ opendata.py            Index of the Vantor, Maxar and Planet free-release catalo
 run.sh                 Starts the server, using .venv when present
 requirements.txt       Optional packages for the AIS and Intel features
 web/catalog.json       Fleets: name patterns, sensor geometry, archive collection, colours
+web/cam.html           A camera on a page of its own (opened from the camera viewer)
 web/js/                Front end as plain ES modules (no bundler)
   main.js                boot and wiring
   globe.js               map, board layers, imagery layers      basemap.js   vector style
@@ -753,11 +857,16 @@ web/js/                Front end as plain ES modules (no bundler)
   archive.js             scene search, plans, access prediction  viz.js       rendering presets
   mission.js             right-hand panel and scan controller    ui.js        top bar, roster, pointer
   board.js               per-frame plotting                      timeline.js  bottom timeline
-  firms.js               fire-detection overlay                  live.js      geostationary live view
+  firms.js               fire-detection overlay
+  meteo.js               METEO view: satellite frames at the board time, model fields, wind streaks, legend
+  weather.js             weather card for a point (right-click): now, forecast and history
   intel.js               Intel tab, report markers, cards, alerts and the channel-group prompt
   ais.js                 ship layer, ship card and coverage map
   adsb.js                aircraft layer, aircraft card, trails, lists and follow mode
   quakes.js              USGS earthquake layer, event card and magnitude alerts
+  ground.js              live camera layer, camera viewer and the Ground block
+  camplayer.js           plays one camera: live stream (hls.js), clip or refreshing still
+  sections.js            the collapsible sections of the Trackable Assets tab
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)
@@ -769,14 +878,14 @@ web/js/                Front end as plain ES modules (no bundler)
   draw.js                drawing tool for points, lines and polygons; distance and area helpers
   layers.js              Layers tab, map tools and the right-click menu
   annotations.js         notes, lines, arrows, outlines and ruler measurements
-web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, fonts and their licences (no CDN at runtime)
+web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, hls.js, fonts and their licences (no CDN at runtime)
 docs/screenshots/      Images used in this README
 ```
 
 Created at runtime and ignored by git:
 
 ```
-.cache/                Downloaded elements, plans, fire files, release indexes and the gazetteer (safe to delete)
+.cache/                Downloaded elements, plans, fire files, model fields, camera lists, release indexes and the gazetteer (safe to delete)
 data/                  Intel channel list and stored posts; AIS coverage counts and recording archive
 .venv/                 Optional Python environment for the AIS and Intel features
 ```
@@ -807,14 +916,16 @@ Cheyenne bundles these third-party components; their licence texts are in
 | [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) 5.24.1 | BSD 3-Clause |
 | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | MIT |
 | [gifenc](https://github.com/mattdesl/gifenc) 1.0.3 | MIT |
+| [hls.js](https://github.com/video-dev/hls.js) 1.5.17 | Apache 2.0 |
 | IBM Plex Mono | SIL Open Font License 1.1 |
 | Share Tech Mono | SIL Open Font License 1.1 |
 
 Data is provided by CelesTrak, ESA and the Copernicus programme, USGS, the Microsoft Planetary
-Computer, NASA (GIBS and FIRMS), NOAA, EUMETSAT, OpenFreeMap and OpenStreetMap contributors,
+Computer, NASA (GIBS and FIRMS), NOAA (including GFS), EUMETSAT, Open-Meteo, ECMWF (ERA5), OpenFreeMap and OpenStreetMap contributors,
 Esri, GeoNames, aisstream.io, Fintraffic, Open Waters, BarentsWatch and the Norwegian Coastal
 Administration (Kystverket), Pelyr, NASA/JPL and ISRO through the Alaska Satellite Facility, Vantor
-(formerly Maxar), and Planet Labs PBC. Each provider's own terms apply to its data; the board
+(formerly Maxar), Planet Labs PBC, Caltrans, Transport for London, the Singapore Land Transport
+Authority and the Hong Kong Transport Department. Each provider's own terms apply to its data; the board
 shows the credits each AIS feed requires while that feed is in use.
 
 Cheyenne is not affiliated with or endorsed by any of these providers, or by Telegram or Anthropic.

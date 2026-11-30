@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHEYENNE // Camera</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23010608'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%236ef2d6' stroke-width='2'/%3E%3Cpath d='M3 22 Q16 4 29 22' fill='none' stroke='%23ffb300' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="css/board.css">
+<style>
+  html, body { overflow: auto; }
+  body { min-height: 100%; padding: 16px; display: flex; justify-content: center; }
+  .page { width: min(1280px, 100%); display: grid; gap: 10px; align-content: start; }
+  .top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .top h1 { margin: 0; font: 400 20px/1.2 var(--display); letter-spacing: 0.14em; color: var(--ink-hi); text-shadow: 0 0 12px rgba(143, 245, 221, 0.45); }
+  .top .brand { margin-left: auto; color: var(--ink-dim); letter-spacing: 0.3em; font-size: 10px; }
+  .page .cv-media { max-height: calc(100vh - 220px); }
+  .page .cv-sub, .page .cv-status, .page .cv-foot { font-size: 11px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="top"><h1 id="name">CAMERA</h1><span class="brand">CHEYENNE // OSINT TRACKING BOARD</span></div>
+  <div class="cv-sub" id="sub"></div>
+  <div class="cv-media" id="media"><div class="cv-veil soft">LOOKING UP THE CAMERA…</div></div>
+  <div class="cv-ctl" id="ctl" hidden></div>
+  <div class="cv-status" id="status"></div>
+  <div class="cv-actions" id="actions"></div>
+  <div class="cv-foot" id="foot"></div>
+</main>
+<script type="module">
+  import { mountPlayer, getCam, kindOf, KIND_LABEL, KIND_COLOUR } from './js/camplayer.js';
+  import { $, h, fmtPos } from './js/util.js';
+
+  const id = decodeURIComponent(location.hash.slice(1));
+  let player = null;
+
+  async function show() {
+    if (player) player.destroy();
+    if (!id) { $('#media').firstChild.textContent = 'NO CAMERA GIVEN'; return; }
+    let cam;
+    try { cam = await getCam(id); } catch (e) { $('#media').firstChild.textContent = `CAMERA UNAVAILABLE: ${e.message}`.toUpperCase(); return; }
+    const kind = kindOf(cam);
+    document.title = `${cam.name} // CHEYENNE`;
+    $('#name').textContent = cam.name;
+    $('#sub').replaceChildren(h('span', { class: 'tag', style: { color: KIND_COLOUR[kind] } }, KIND_LABEL[kind]),
+      h('span', null, [cam.source, cam.sub, cam.facing && `FACING ${cam.facing}`].filter(Boolean).join('  ·  ')));
+    const status = $('#status');
+    let paintCtl = () => {};
+    player = mountPlayer($('#media'), cam, (text, level) => { status.textContent = text; status.className = `cv-status ${level || ''}`.trim(); }, () => paintCtl());
+    paintCtl = () => {
+      const rows = [];
+      if (player.modes.length > 1) rows.push(h('div', { class: 'seg' }, player.modes.map((m) => h('button', { class: player.mode === m ? 'on' : '', onclick: () => { player.setMode(m); paintCtl(); } }, m === 'video' ? KIND_LABEL[kind] : 'STILL'))));
+      if (cam.views && cam.views.length > 1) rows.push(h('div', { class: 'seg' }, cam.views.map((v, i) => h('button', { class: player.view === i ? 'on' : '', onclick: () => { player.setView(i); paintCtl(); } }, v.name))));
+      $('#ctl').replaceChildren(...rows);
+      $('#ctl').hidden = !rows.length;
+    };
+    paintCtl();
+    $('#actions').replaceChildren(
+      h('a', { href: `./#ll=${cam.lat.toFixed(4)},${cam.lon.toFixed(4)}&z=12&cam=all`, title: 'Open the board centred on this camera' }, 'SHOW ON THE BOARD'),
+      h('a', { href: cam.home, target: '_blank', rel: 'noopener noreferrer' }, 'OPERATOR SITE'));
+    $('#foot').textContent = `${fmtPos([cam.lon, cam.lat], 4)}  ·  ${cam.credit}  ·  ${cam.licence}`;
+  }
+  show();
+</script>
+</body>
+</html>

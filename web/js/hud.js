@@ -10,11 +10,30 @@ const LAMPS = [
   ['intel', 'INTEL'],
   ['ais', 'AIS'],
   ['adsb', 'ADS-B'],
+  ['cams', 'CAMERAS'],
   ['quakes', 'QUAKES'],
 ];
+const WORDS = { ok: 'NOMINAL', busy: 'WORKING', warn: 'DEGRADED', down: 'NO LINK', '': 'STANDBY' };
+const RANK = { down: 4, warn: 3, busy: 2, ok: 1, '': 0 };
+const states = new Map();
 
+// The top bar shows one lamp for every link (the worst state wins); the list is in its drop-down.
 export function initLamps() {
-  $('#lamps').replaceChildren(...LAMPS.map(([id, label]) => h('div', { class: 'lamp', id: `lamp-${id}`, title: `${label}: standby` }, h('i'), label)));
+  $('#lamps').replaceChildren(...LAMPS.map(([id, label]) => h('div', { class: 'lamp', id: `lamp-${id}` }, h('i'), h('b', null, label), h('span', null, WORDS['']))));
+  paintSummary();
+}
+
+function paintSummary() {
+  const all = [...states.values()];
+  const worst = all.reduce((a, s) => (RANK[s] > RANK[a] ? s : a), '');
+  const count = (st) => all.filter((s) => s === st).length;
+  const lamp = $('#links-lamp'), ct = $('#links-ct'), btn = $('#btn-links');
+  if (!lamp) return;
+  lamp.className = `lamp-i ${worst}`.trim();
+  ct.textContent = worst === 'down' ? `${count('down')} DOWN` : worst === 'warn' ? `${count('warn')} DEGRADED` : '';
+  ct.className = `links-ct ${worst}`;
+  const up = all.filter((s) => s && s !== 'down').length;
+  btn.title = `Data links: ${up} up${count('down') ? `, ${count('down')} down` : ''}${count('warn') ? `, ${count('warn')} degraded` : ''}. Click for the list`;
 }
 
 /** state: '' (standby) | 'ok' | 'busy' | 'warn' | 'down' */
@@ -22,8 +41,10 @@ export function setLamp(id, state, note) {
   const el = $(`#lamp-${id}`);
   if (!el) return;
   el.className = `lamp ${state}`.trim();
-  const label = LAMPS.find((l) => l[0] === id)[1];
-  el.title = `${label}: ${note || { ok: 'nominal', busy: 'working', warn: 'degraded', down: 'no link', '': 'standby' }[state]}`;
+  el.lastChild.textContent = (note || WORDS[state]).toUpperCase();
+  el.title = note || '';
+  states.set(id, state);
+  paintSummary();
 }
 
 const tip = () => $('#tooltip');

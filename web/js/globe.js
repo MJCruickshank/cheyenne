@@ -3,7 +3,7 @@
 
 import { S } from './state.js';
 import { boardStyle, applyBasemap, setImagery, IMAGERY, INK, ANCHOR_IMAGERY, ANCHOR_OVERLAY } from './basemap.js';
-import { enableLive, disableLive, LIVE } from './live.js';
+import { enableMeteo, disableMeteo, initMeteo, METEO } from './meteo.js';
 import { nightPolygon } from './util.js';
 
 export let map = null;
@@ -187,6 +187,7 @@ export function initGlobe(view) {
     map.on('load', () => {
       addIcons();
       addBoardLayers();
+      initMeteo(map);
       updateNight(Date.now());
       settled = true;
       resolve(map);
@@ -221,22 +222,22 @@ export function updateNight(ms) {
 
 let imageryOnMap = 'esri';
 
-/** mode: 'vector' | 'imagery' | 'live'. variant picks the imagery provider or the live product. */
+/** mode: 'vector' | 'imagery' | 'meteo'. variant picks the imagery provider or the METEO product. */
 export function setBasemap(mode, variant) {
   if (mode === 'imagery') {
     if (variant && IMAGERY[variant]) S.imagery = variant;
     if (S.imagery !== imageryOnMap) { setImagery(map, S.imagery); imageryOnMap = S.imagery; }
   }
-  if (mode === 'live') {
-    if (variant && LIVE[variant]) S.live = variant;
-    enableLive(map, S.live);
-  } else {
-    disableLive(map);
+  if (mode === 'meteo') {
+    if (variant && METEO[variant]) S.meteo = variant;
+    enableMeteo(map, S.meteo);
+  } else if (S.basemap === 'meteo') {
+    disableMeteo(map);
   }
   S.basemap = mode;
   applyBasemap(map, mode);
-  // Live colour imagery already shows night for itself; the infrared product does not.
-  const shade = mode === 'vector' ? 0.42 : mode === 'imagery' || S.live === 'infrared' ? 0.3 : 0;
+  // Colour satellite imagery already shows night for itself, and model fields read better without it.
+  const shade = mode === 'vector' ? 0.42 : mode === 'imagery' || S.meteo === 'infrared' ? 0.3 : 0;
   map.setPaintProperty('cy-night', 'fill-opacity', shade);
 }
 

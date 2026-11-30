@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CHEYENNE - Earth observation tracking board. Local server.
+CHEYENNE - OSINT tracking board. Local server.
 
 Standard library only (Python 3.9+). Serves the static front end in ./web and a
 small JSON API that does the things a browser cannot do politely or at all:
@@ -12,6 +12,8 @@ small JSON API that does the things a browser cannot do politely or at all:
   /api/export     stream a rendered PNG of a scene in the chosen visualisation
   /api/firms      NASA FIRMS active-fire detections as GeoJSON (add meta=1 for counts)
   /api/geo        timestamps of the newest geostationary weather-satellite frames
+  /api/meteo      global wind and temperature fields from NOAA GFS (see meteo.py)
+  /api/cams       open traffic and road-weather cameras for the Ground layer (see ground.py)
   /api/intel      Telegram channel monitor: posts placed on the map (see intel.py)
   /api/ais        live ship positions from several free AIS feeds (see ais.py)
   /api/adsb       live aircraft positions from free ADS-B feeds (see adsb.py)
@@ -44,8 +46,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import adsb
 import ais
+import ground
 import nisar
 import intel
+import meteo
 import opendata
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -554,6 +558,8 @@ AIS = None              # ais.AIS, created in main()
 ADSB = None             # adsb.ADSB, created in main()
 NISAR = None            # nisar.Nisar, created in main()
 OPENDATA = None         # opendata.OpenData, created in main()
+METEO = None            # meteo.Meteo, created in main()
+CAMS = None             # ground.Cams, created in main()
 
 
 def signed_asset(collection, item, asset):
@@ -781,6 +787,24 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_bytes(body, "application/geo+json")
             if url.path == "/api/geo":
                 return self.send_json(geo_times())
+            if url.path == "/api/meteo":
+                when = float(q["t"]) / 1000 if q.get("t") else None
+                if when is not None and not math.isfinite(when):
+                    raise ValueError("t must be a time in milliseconds")
+                try:
+                    return self.send_bytes(METEO.field(q.get("field", ""), when), "application/json")
+                except meteo.MeteoError as e:
+                    return self.send_json({"error": str(e)}, 502)
+            if url.path == "/api/cams":
+                try:
+                    return self.send_bytes(CAMS.catalogue(), "application/json")
+                except ground.CamError as e:
+                    return self.send_json({"error": str(e)}, 502)
+            if url.path == "/api/cams/cam":
+                try:
+                    return self.send_bytes(CAMS.camera(q.get("id", "")), "application/json")
+                except KeyError:
+                    return self.send_json({"error": "no such camera"}, 404)
             if url.path == "/api/opendata":
                 box = None
                 if "bbox" in q:
@@ -811,18 +835,20 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Cheyenne earth-observation tracking board")
+    ap = argparse.ArgumentParser(description="Cheyenne OSINT tracking board")
     ap.add_argument("--host", default="127.0.0.1", help="interface to bind (default: local only)")
     ap.add_argument("--port", type=int, default=8642)
     ap.add_argument("--intel-budget", type=float, default=0.65, metavar="USD",
                     help="default daily spending cap for Intel place extraction (default: 0.65)")
     args = ap.parse_args()
-    global INTEL, AIS, ADSB, OPENDATA, NISAR
+    global INTEL, AIS, ADSB, OPENDATA, NISAR, METEO, CAMS
     INTEL = intel.Intel(ROOT, CACHE, http_get, log, ssl_context=SSL_CTX, daily_budget=args.intel_budget)
     AIS = ais.AIS(ROOT, log, ssl_context=SSL_CTX)
     ADSB = adsb.ADSB(log, ssl_context=SSL_CTX)
     NISAR = nisar.Nisar(SSL_CTX, log)
     OPENDATA = opendata.OpenData(CACHE, http_get, log)
+    METEO = meteo.Meteo(CACHE, log, ssl_context=SSL_CTX)
+    CAMS = ground.Cams(CACHE, log, ssl_context=SSL_CTX)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
     print("CHEYENNE tracking board  ->  http://%s:%d/   (Ctrl-C to stand down)" % (

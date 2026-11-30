@@ -15,6 +15,8 @@ import { firms } from './firms.js';
 import { ais } from './ais.js';
 import { adsb } from './adsb.js';
 import { quakes } from './quakes.js';
+import { cams, camCredits, camsIn } from './ground.js';
+import { METEO } from './meteo.js';
 import { presetsFor } from './viz.js';
 import { detectionSummary, CLS as SD } from './ships.js';
 import { burnSummary } from './burns.js';
@@ -120,7 +122,7 @@ function header(g, W, u, kind, when) {
   const M = 32 * u, hh = 84 * u;
   brandMark(g, M + 21 * u, hh / 2, 21 * u);
   text(g, 'CHEYENNE', M + 56 * u, hh / 2 + 4 * u, 32 * u, INK_HI, { display: true, ls: 0.3, glow: 'rgba(143, 245, 221, 0.55)' });
-  text(g, 'EARTH OBSERVATION TRACKING BOARD', M + 57 * u, hh / 2 + 22 * u, 10.5 * u, INK_DIM, { ls: 0.22 });
+  text(g, 'OSINT TRACKING BOARD', M + 57 * u, hh / 2 + 22 * u, 10.5 * u, INK_DIM, { ls: 0.22 });
   // Kind as a solid amber tag, time beneath it.
   setFont(g, 13 * u, { weight: 600, ls: 0.12 });
   const tw = g.measureText(kind).width + 16 * u;
@@ -273,6 +275,7 @@ function styleCredits() {
     const a = src && (src.attribution || (src._options && src._options.attribution));
     if (a && typeof a === 'string') out.add(a.replace(/<[^>]+>/g, '').replace(/&copy;/g, '©').trim().toUpperCase());
   }
+  if (map.getLayer('meteo-field')) out.add('MODEL: NOAA GFS');
   return [...out];
 }
 
@@ -331,6 +334,7 @@ async function captureNow(center, aspect, zoomDelta, signal) {
       fires: firms.on ? countIn(rect, ['cy-firms'], (f) => f.geometry.coordinates.join(',')) : 0,
       ships: ais.on ? countIn(rect, ['cy-ais', 'cy-ais-dot'], (f) => f.properties.mmsi || f.geometry.coordinates.join(',')) : 0,
       quakes: quakes.on ? countIn(rect, ['cy-quakes'], (f) => f.properties.id) : 0,
+      cameras: cams.on ? camsIn(bounds) : 0,
       aircraft: adsb.on ? countIn(rect, ['cy-adsb'], (f) => f.properties.x) : 0,
       military: adsb.on ? countIn(rect, ['cy-adsb'], (f) => (f.properties.k === 0 ? f.properties.x : null)) : 0,
       reports: countIn(rect, ['cy-intel'], (f) => f.properties.id),
@@ -397,6 +401,7 @@ function onMapLines(shot, maxScenes = 2) {
   }
   if (firms.on) lines.push(['FIRES', `${shot.fires.toLocaleString('en')} FIRMS DETECTION${shot.fires === 1 ? '' : 'S'}, LAST ${firms.win.toUpperCase()}`]);
   if (quakes.on) lines.push(['QUAKES', `${shot.quakes.toLocaleString('en')} USGS EVENT${shot.quakes === 1 ? '' : 'S'}${quakes.min === 'all' ? '' : ` OF M${quakes.min}+`}, PAST ${quakes.win.toUpperCase()}`]);
+  if (cams.on && shot.cameras) lines.push(['CAMERAS', `${shot.cameras.toLocaleString('en')} OPEN CAMERA${shot.cameras === 1 ? '' : 'S'}`]);
   if (adsb.on) lines.push(['AIRCRAFT', `${shot.aircraft.toLocaleString('en')} ADS-B POSITION${shot.aircraft === 1 ? '' : 'S'}${shot.military ? `, ${shot.military} MILITARY` : ''}`]);
   if (ais.on) lines.push(['SHIPS', `${shot.ships.toLocaleString('en')} AIS POSITION${shot.ships === 1 ? '' : 'S'}`]);
   if (shot.reports > 1) lines.push(['REPORTS', `${shot.reports - 1} OTHER PLACE${shot.reports === 2 ? '' : 'S'} WITH REPORTS`]);
@@ -423,6 +428,7 @@ function boardCredits(shot, lead = []) {
   }
   if (firms.on) parts.push('FIRES: NASA FIRMS');
   if (quakes.on) parts.push('EARTHQUAKES: USGS');
+  if (cams.on && camCredits(shot.bounds).length) parts.push(`CAMERAS: ${camCredits(shot.bounds).join(', ')}`);
   if (adsb.on) {
     const feeds = ((adsb.meta && adsb.meta.feeds) || []).filter((f) => f.status === 'RECEIVING').map((f) => f.label);
     parts.push(`AIRCRAFT: ADS-B VIA ${feeds.length ? feeds.join(', ') : 'ADSB.FI'} (COMMUNITY RECEIVERS)`);
@@ -598,7 +604,7 @@ export async function openAlertCard(a) {
 
 // ---------------------------------------------------------------- map card
 
-const BASEMAP = { vector: 'VECTOR BOARD', imagery: 'SATELLITE MOSAIC', live: 'LIVE WEATHER SATELLITE VIEW' };
+const BASEMAP = { vector: 'VECTOR BOARD', imagery: 'SATELLITE MOSAIC' };
 
 function mapTitle(shot) {
   if (shot.ccd) return 'NISAR COHERENT CHANGE';
@@ -631,7 +637,7 @@ async function drawMapCard(fmt, shot, opts) {
   const rows = [
     ['CENTRE', fmtPos(centre, 3)],
     ['WIDTH', `${widthKm < 10 ? widthKm.toFixed(1) : Math.round(widthKm)} KM`],
-    ['BASEMAP', BASEMAP[S.basemap] || S.basemap.toUpperCase()],
+    ['BASEMAP', S.basemap === 'meteo' ? `METEO ${METEO[S.meteo].label}` : BASEMAP[S.basemap] || S.basemap.toUpperCase()],
     ...onMapLines(shot, 4),
   ];
   const d = shot.detections, bs = shot.burns;

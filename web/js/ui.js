@@ -3,7 +3,7 @@
 import { S, on, emit, clock } from './state.js';
 import { map, setBasemap, setGridVisible, updateNight } from './globe.js';
 import { IMAGERY } from './basemap.js';
-import { LIVE, liveStatus } from './live.js';
+import { METEO, meteoStatus } from './meteo.js';
 import { fireAt, describeFire } from './firms.js';
 import { fleet, sunlit } from './tracker.js';
 import { live, invalidate } from './board.js';
@@ -14,6 +14,7 @@ import { intelAt, describeSite, openSite } from './intel.js';
 import { shipAt, describeShip, openShip, clearShip } from './ais.js';
 import { aircraftAt, describeAircraft, openAircraft, clearAircraft, adsb } from './adsb.js';
 import { quakeAt, describeQuake, openQuake } from './quakes.js';
+import { camAt, describeCam, clickCam } from './ground.js';
 import { detAt, describeDet, openDet } from './ships.js';
 import { annotationAt, describeAnnotation, openAnnotation } from './annotations.js';
 import { $, h, hms, dmy, stamp, tRel, fmtLat, fmtLon, fmtPos, parseCoords, pointInGeom, getJSON, toast, DAY } from './util.js';
@@ -25,29 +26,41 @@ function initTopbar() {
     const now = clock.now();
     $('#clock-time').textContent = hms(now);
     $('#clock-date').textContent = dmy(now);
-    $('#clock-mode').textContent = clock.live ? 'LIVE' : `SIM ${clock.rate}X ${tRel(now, Date.now()).slice(1)}`;
+    $('#clock-mode').textContent = clock.live ? 'LIVE' : `${clock.rate === 1 ? 'SIM' : `SIM ${clock.rate}X`} ${tRel(now, Date.now()).slice(1)}`;
     $('#clock').classList.toggle('sim', !clock.live);
   };
   const paintButtons = () => {
     $('#btn-live').classList.toggle('on', clock.live);
-    for (const b of document.querySelectorAll('.timectl [data-rate]')) b.classList.toggle('on', +b.dataset.rate === clock.rate);
+    for (const b of document.querySelectorAll('[data-rate]')) b.classList.toggle('on', +b.dataset.rate === clock.rate);
+    const rate = $('#opt-rate');
+    rate.hidden = clock.rate === 1;
+    rate.textContent = `${clock.rate}X`;
   };
   on('tick', paintClock);
   on('clock', () => { paintClock(); paintButtons(); invalidate(); });
   for (const b of document.querySelectorAll('.timectl [data-jump]')) b.addEventListener('click', () => clock.jump(+b.dataset.jump * 1000));
-  for (const b of document.querySelectorAll('.timectl [data-rate]')) b.addEventListener('click', () => clock.setRate(+b.dataset.rate));
+  for (const b of document.querySelectorAll('[data-rate]')) b.addEventListener('click', () => clock.setRate(+b.dataset.rate));
   $('#btn-live').addEventListener('click', () => clock.goLive());
 
-  // Basemap: three views, with a source picker for the two that have alternatives.
+  // Visualisation: three views, with a product picker for the ones that have alternatives.
   const variants = $('#base-variant');
   const paintBase = () => {
-    for (const mode of ['vector', 'imagery', 'live']) $(`#btn-base-${mode}`).classList.toggle('on', S.basemap === mode);
-    const options = S.basemap === 'imagery' ? IMAGERY : S.basemap === 'live' ? LIVE : null;
+    for (const mode of ['vector', 'imagery', 'meteo']) $(`#btn-base-${mode}`).classList.toggle('on', S.basemap === mode);
+    const meteo = S.basemap === 'meteo';
+    const options = S.basemap === 'imagery' ? IMAGERY : meteo ? METEO : null;
     variants.hidden = !options || Object.keys(options).length < 2;       // nothing to pick from a single source
-    if (options) {
+    if (options && meteo) {
+      const group = (kind, label) => h('optgroup', { label }, Object.entries(METEO).filter(([, o]) => o.kind === kind)
+        .map(([id, o]) => h('option', { value: id, title: o.name }, o.label)));
+      variants.replaceChildren(group('sat', 'SATELLITE IMAGERY'), group('model', 'GFS MODEL'));
+      variants.value = S.meteo;
+    } else if (options) {
       variants.replaceChildren(...Object.entries(options).map(([id, o]) => h('option', { value: id, title: o.name }, o.label)));
-      variants.value = S.basemap === 'imagery' ? S.imagery : S.live;
+      variants.value = S.imagery;
     }
+    variants.title = meteo ? METEO[S.meteo].name : '';
+    $('#time-group').classList.toggle('meteo', meteo);
+    $('#om-note').textContent = meteo ? 'SPEEDS UP THE BOARD CLOCK. IN METEO THE WEATHER PLAYS AS A LOOP UNTIL IT REACHES THE PRESENT.' : 'SPEEDS UP THE BOARD CLOCK: SATELLITE POSITIONS, TRACKS AND THE NIGHT SIDE.';
     paintBaseReadout();
   };
   const base = (mode, variant) => {
@@ -56,22 +69,39 @@ function initTopbar() {
     if (mode === 'imagery' && IMAGERY[S.imagery].note) toast(IMAGERY[S.imagery].note);
     emit('basemap');
   };
-  for (const mode of ['vector', 'imagery', 'live']) $(`#btn-base-${mode}`).addEventListener('click', () => base(mode));
+  for (const mode of ['vector', 'imagery', 'meteo']) $(`#btn-base-${mode}`).addEventListener('click', () => base(mode));
   variants.addEventListener('change', () => base(S.basemap, variants.value));
   on('set-basemap', ([mode, variant]) => base(mode, variant));
-  on('live', paintBaseReadout);
-  $('#btn-grat').addEventListener('click', (e) => { setGridVisible(!S.showGrid); e.currentTarget.classList.toggle('on', S.showGrid); });
-  $('#btn-night').addEventListener('click', (e) => { S.showNight = !S.showNight; e.currentTarget.classList.toggle('on', S.showNight); updateNight(clock.now()); });
-  $('#btn-crt').addEventListener('click', (e) => { e.currentTarget.classList.toggle('on', !$('#crt').classList.toggle('off')); });
+  on('meteo', paintBaseReadout);
+
+  // OPTIONS (display toggles, clock speed, tools) and LINKS (data link lamps) are drop-downs.
+  const dropdown = (btn, menu) => {
+    const openMenu = (open) => {
+      menu.hidden = !open;
+      btn.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', String(open));
+    };
+    btn.addEventListener('click', () => openMenu(menu.hidden));
+    document.addEventListener('mousedown', (e) => { if (!menu.hidden && !menu.parentElement.contains(e.target)) openMenu(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { openMenu(false); btn.focus(); } });
+    menu.addEventListener('click', (e) => { if (e.target.closest('.om-act')) openMenu(false); });
+  };
+  dropdown($('#btn-options'), $('#options-menu'));
+  dropdown($('#btn-links'), $('#links-menu'));
+  const check = (el, v) => { el.classList.toggle('on', v); el.setAttribute('aria-checked', String(v)); };
+  $('#btn-grat').addEventListener('click', (e) => { setGridVisible(!S.showGrid); check(e.currentTarget, S.showGrid); });
+  $('#btn-night').addEventListener('click', (e) => { S.showNight = !S.showNight; check(e.currentTarget, S.showNight); updateNight(clock.now()); });
+  $('#btn-crt').addEventListener('click', (e) => check(e.currentTarget, !$('#crt').classList.toggle('off')));
   paintClock();
+  paintButtons();
 }
 
 function paintBaseReadout() {
   const el = $('#ro-base');
   if (S.basemap === 'vector') { el.textContent = 'VECTOR BOARD'; el.title = ''; return; }
   if (S.basemap === 'imagery') { el.textContent = IMAGERY[S.imagery].name; el.title = ''; return; }
-  const st = liveStatus();
-  el.textContent = st ? `${st.label} ${st.newest ? `${hms(st.newest).slice(0, 5)}Z` : 'LATEST'}` : 'LIVE';
+  const st = meteoStatus();
+  el.textContent = st ? `${st.label} ${st.when ? `${hms(st.when).slice(0, 5)}Z` : 'LATEST'}` : 'METEO';
   el.title = st ? st.detail : '';
 }
 
@@ -327,6 +357,14 @@ function initPointer() {
         showTip(x, y, d.title, d.sub);
         return;
       }
+      const cam = S.designating ? null : camAt(ev.point);
+      if (cam) {
+        const d = describeCam(cam);
+        map.getCanvas().style.cursor = 'pointer';
+        hoverRecord(null);
+        showTip(x, y, d.title, d.sub);
+        return;
+      }
       const quake = S.designating ? null : quakeAt(ev.point);
       if (quake) {
         const d = describeQuake(quake);
@@ -376,6 +414,8 @@ function initPointer() {
     const ship = shipAt(e.point);
     if (ship) { openShip(ship.properties.m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     clearShip();
+    const cam = camAt(e.point);
+    if (cam) { clickCam(cam, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const quake = quakeAt(e.point);
     if (quake) { openQuake(quake.properties.id, e.originalEvent.clientX, e.originalEvent.clientY); return; }
     const fire = fireAt(e.point);
