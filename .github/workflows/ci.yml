@@ -11,15 +11,15 @@ jobs:
   checks:
     name: Lint and tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    # The official Python images, so the oldest supported version (3.9, the python3 that ships with
+    # macOS) can still be tested once the runner's own Python builds no longer include it.
+    container: python:${{ matrix.python }}-slim
     strategy:
       fail-fast: false
       matrix:
         python: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
       - name: Install test tools
         run: pip install pytest==8.3.4 pyflakes==3.2.0
       - name: Lint
