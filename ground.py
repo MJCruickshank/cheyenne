@@ -24,7 +24,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
 AGENT = "Cheyenne/1.0 (open-source OSINT tracking board)"
-KEEP = 12 * 3600                # rebuild the camera list after this long
+KEEP = 12 * 3600                # rebuild the camera list after this long (in the background)
+STALE_MAX = 7 * 86400           # an older saved list is not shown at all
 VIDEO, CLIP, STILL = 0, 1, 2    # what a camera offers at best
 
 SOURCES = {
@@ -53,6 +54,7 @@ class Cams:
         self.log = log
         self.ctx = ssl_context
         self.lock = threading.Lock()
+        self.rebuilding = threading.Lock()   # held while a background rebuild runs
         self.built = 0
         self.records = {}          # id -> full record
         self.payload = None        # the compact list sent to the browser
@@ -258,16 +260,31 @@ class Cams:
         try:
             with open(self.path, encoding="utf-8") as f:
                 d = json.load(f)
-            if time.time() - d["built"] < KEEP:
+            if time.time() - d["built"] < STALE_MAX:     # stale is fine: it is shown while a fresh list is built
                 self.records = {r["id"]: r for r in d["records"]}
                 self.built = d["built"]
                 self._compact(d.get("status") or {})
         except (OSError, ValueError, KeyError):
             pass
 
+    def _rebuild_in_background(self):
+        try:
+            with self.lock:
+                self._build()
+        except Exception as e:
+            self.log("cams: background rebuild failed: %r" % e)
+        finally:
+            self.rebuilding.release()
+
     def catalogue(self):
+        """The compact camera list. A saved list is returned at once, even when it is due for a
+        rebuild; the rebuild then runs in the background. Only the very first list is waited for."""
+        if self.payload:
+            if time.time() - self.built > KEEP and self.rebuilding.acquire(blocking=False):
+                threading.Thread(target=self._rebuild_in_background, name="cams-rebuild", daemon=True).start()
+            return self.payload
         with self.lock:
-            if not self.payload or time.time() - self.built > KEEP:
+            if not self.payload:
                 self._build()
             return self.payload
 

@@ -3,6 +3,7 @@
 // a page of its own (cam.html). Video and images load straight from each operator.
 
 import { emit, on, clock } from './state.js';
+import { anchor, makeMovable } from './tether.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setLamp } from './hud.js';
@@ -84,9 +85,11 @@ function addLayers() {
     ...vis, 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Regular'], 'text-size': 9.5, 'text-allow-overlap': true,
   }, paint: { 'text-color': INK.white } }, ANCHOR_OVERLAY);
   map.addLayer({ id: 'cy-cams', type: 'circle', source: 'cy-cams', filter: ['!', ['has', 'point_count']], layout: vis, paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, ['match', ['get', 'k'], 2, 2.6, 3.4], 12, ['match', ['get', 'k'], 2, 4.5, 5.6]],
-    'circle-color': ['match', ['get', 'k'], 0, KIND_COLOUR[0], 1, KIND_COLOUR[1], KIND_COLOUR[2]],
-    'circle-stroke-color': 'rgba(1, 6, 8, 0.9)', 'circle-stroke-width': 1,
+    // Shape as well as colour tells the kinds apart: live video a filled dot, a clip a ring, a still a small dot.
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, ['match', ['get', 'k'], 2, 2.4, 1, 2.8, 3.4], 12, ['match', ['get', 'k'], 2, 3.8, 1, 4.6, 5.6]],
+    'circle-color': ['match', ['get', 'k'], 0, KIND_COLOUR[0], 1, 'rgba(2, 20, 28, 0.9)', KIND_COLOUR[2]],
+    'circle-stroke-color': ['match', ['get', 'k'], 1, KIND_COLOUR[1], 'rgba(1, 6, 8, 0.9)'],
+    'circle-stroke-width': ['match', ['get', 'k'], 1, 2, 1],
   } }, ANCHOR_OVERLAY);
   map.addLayer({ id: 'cy-cams-sel', type: 'circle', source: 'cy-cams-sel', layout: vis, paint: {
     'circle-radius': 10, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffb300', 'circle-stroke-width': 1.6,
@@ -156,21 +159,6 @@ function place(el, x, y) {
   el.style.top = `${clamp(y === undefined ? 80 : y - 60, 66, window.innerHeight - ht - 10)}px`;
 }
 
-function draggable(el, handle) {
-  handle.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-    handle.setPointerCapture(e.pointerId);
-    const move = (ev) => {
-      el.style.left = `${clamp(ev.clientX - dx, 0, window.innerWidth - r.width)}px`;
-      el.style.top = `${clamp(ev.clientY - dy, 0, window.innerHeight - 40)}px`;
-    };
-    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-  });
-}
-
 export async function openCam(id, x, y) {
   const el = $('#camview');
   const fresh = !viewer || el.hidden;
@@ -189,6 +177,8 @@ export async function openCam(id, x, y) {
     return;
   }
   if (!viewer || viewer.id !== id) return;
+  // A viewer the user has moved stays where it is for the next camera; its line moves to that camera.
+  anchor(el, [cam.lon, cam.lat], { keep: !fresh });
   setData('cy-cams-sel', [{ type: 'Feature', geometry: { type: 'Point', coordinates: [cam.lon, cam.lat] }, properties: {} }]);
   renderViewer(cam);
 }
@@ -214,7 +204,6 @@ function renderViewer(cam) {
         h('button', { title: 'Centre the globe on this camera', onclick: () => map.easeTo({ center: [cam.lon, cam.lat], zoom: Math.max(map.getZoom(), 11) }) }, 'CENTRE'),
         h('a', { href: cam.home, target: '_blank', rel: 'noopener noreferrer', title: `${cam.source}: the operator's own camera page` }, 'OPERATOR SITE')),
       h('div', { class: 'cv-foot' }, `${fmtPos([cam.lon, cam.lat], 4)}  ·  ${cam.credit}  ·  ${cam.licence}`)));
-  draggable(el, head);
   const paintStatus = (text, level) => { statusEl.textContent = text; statusEl.className = `cv-status ${level || ''}`.trim(); };
   let paintCtl = () => {};
   const player = mountPlayer(media, cam, paintStatus, () => paintCtl());
@@ -262,7 +251,6 @@ function render() {
           onclick: () => { const next = new Set(cams.off); if (off) next.delete(s.id); else next.add(s.id); setCams({ off: next }); } },
         h('i'), h('span', { class: 'nm' }, s.name), h('span', { class: 'st' }, s.error && !s.count ? 'NOT ANSWERING' : `${s.region}  ${s.count.toLocaleString('en')}`));
       })));
-      body.push(h('div', { class: 'q-key' }, KIND_LABEL.map((t, i) => h('span', null, h('i', { style: { background: KIND_COLOUR[i] } }), t))));
     }
     body.push(h('div', { class: 'ov-note' + (cams.error ? ' red' : '') },
       cams.busy ? 'GATHERING THE CAMERA LISTS. THE FIRST TIME TAKES ABOUT 20 S…'
@@ -301,6 +289,7 @@ export function camCredits(box) {
 export function initGround() {
   addLayers();
   document.body.append(h('section', { id: 'camview', class: 'panel', 'aria-label': 'Camera viewer', hidden: true }));
+  makeMovable($('#camview'));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && viewer && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) closeCam();
   });

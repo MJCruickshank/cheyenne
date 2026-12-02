@@ -11,6 +11,7 @@
 // only once the new tiles are in, so stepping through time does not flash.
 
 import { S, on, emit, clock } from './state.js';
+import { every, stop } from './schedule.js';
 import { $, h, getJSON, hms, dmy, toast } from './util.js';
 
 const EUM = 'https://view.eumetsat.int/geoserver/ows';
@@ -573,15 +574,15 @@ export async function enableMeteo(m, variant) {
     showField(variant);
     if (field) particles.reset();
   }
-  clearInterval(refreshTimer);
-  refreshTimer = setInterval(refresh, REFRESH_MS);
+  stop(refreshTimer);
+  refreshTimer = every(REFRESH_MS, refresh);
   emit('meteo');
 }
 
 export function disableMeteo(m) {
   map = m;
   current = null;
-  clearInterval(refreshTimer);
+  stop(refreshTimer);
   refreshTimer = null;
   clearSatellites();
   clearField();
@@ -590,7 +591,8 @@ export function disableMeteo(m) {
 
 export function initMeteo(m) {
   map = m;
-  document.body.append(h('div', { id: 'wx-legend', class: 'panel', hidden: true, 'aria-live': 'polite' }));
+  // METEO's section of the map key (legend.js shows or hides the key around it).
+  ($('#legend-body') || document.body).prepend(h('div', { id: 'wx-legend', class: 'lg-sec', hidden: true, 'aria-live': 'polite' }));
   initProbe();
   map.on('sourcedata', (e) => {
     if (!e.sourceId || !e.sourceId.startsWith('meteo-') || !e.tile) return;
@@ -598,7 +600,7 @@ export function initMeteo(m) {
     settle();
   });
   map.on('idle', () => settle('idle'));
-  setInterval(() => { if (Object.values(pending).some(Boolean)) settle(); }, 1000);
+  every(1000, settle, { when: () => Object.values(pending).some(Boolean) });
   on('meteo', paintLegend);
   // Follow the board clock: on a jump straight away, while it runs at most once a second.
   const follow = () => {

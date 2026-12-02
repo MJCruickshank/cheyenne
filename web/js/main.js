@@ -14,6 +14,11 @@ import { initAdsb, setAdsb, adsb } from './adsb.js';
 import { initQuakes, setQuakes, quakes } from './quakes.js';
 import { initGround, setCams, cams } from './ground.js';
 import { initSections } from './sections.js';
+import { initLegend } from './legend.js';
+import { initKeys } from './keys.js';
+import { initGuide } from './guide.js';
+import { initMobile } from './mobile.js';
+import { initTether } from './tether.js';
 import { initShips } from './ships.js';
 import { initBurns } from './burns.js';
 import { initCcd } from './ccd.js';
@@ -127,6 +132,11 @@ async function boot() {
   initWeather();
   initLayers();
   initSections();
+  initLegend();
+  initKeys();
+  initMobile();
+  initTether();
+  initGuide();
 
   on('results', () => { plotFootprints(); plotHighlights(); });
   on('selected', plotHighlights);

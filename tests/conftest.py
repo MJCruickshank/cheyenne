@@ -1,0 +1,88 @@
+"""
+Shared fixtures. `board` starts the real server on a free port in a subprocess (with its own cache
+folder, so a test run never touches .cache) and stops it afterwards.
+"""
+
+import http.client
+import os
+import socket
+import subprocess
+import sys
+import time
+
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+# Modules imported by the tests themselves write a session secret and folders at import time:
+# keep those out of the real .cache and data/ too.
+os.environ.setdefault("CHEYENNE_CACHE", tempfile.mkdtemp(prefix="cheyenne-cache-"))
+os.environ.setdefault("CHEYENNE_STATE", tempfile.mkdtemp(prefix="cheyenne-state-"))
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Board:
+    def __init__(self, port, cache):
+        self.port = port
+        self.cache = cache
+        self.url = "http://localhost:%d/" % port
+        self._cookie = None
+
+    def request(self, method, path, host=None, headers=None, body=None):
+        """A raw request with exactly the headers given. Returns (status, headers, body bytes)."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        c.putheader("Host", host or "localhost:%d" % self.port)
+        for k, v in (headers or {}).items():
+            c.putheader(k, v)
+        data = body.encode() if isinstance(body, str) else body
+        if data is not None:
+            c.putheader("Content-Length", str(len(data)))
+        c.endheaders(data)
+        r = c.getresponse()
+        out = r.status, dict(r.getheaders()), r.read()
+        c.close()
+        return out
+
+    @property
+    def cookie(self):
+        """The session cookie the board's pages hand out, as a Cookie header value."""
+        if not self._cookie:
+            _, h, _ = self.request("GET", "/")
+            self._cookie = h["Set-Cookie"].split(";")[0]
+        return self._cookie
+
+
+@pytest.fixture(scope="session")
+def board(tmp_path_factory):
+    port = free_port()
+    cache = str(tmp_path_factory.mktemp("cache"))
+    state = str(tmp_path_factory.mktemp("state"))
+    env = dict(os.environ, CHEYENNE_CACHE=cache, CHEYENNE_STATE=state)
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), "--allow-host", "board.test"],
+                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    b = Board(port, cache)
+    deadline = time.time() + 30
+    while True:
+        try:
+            if b.request("GET", "/")[0] == 200:
+                break
+        except OSError:
+            pass
+        if proc.poll() is not None or time.time() > deadline:
+            proc.kill()
+            raise RuntimeError("server did not start: %s" % proc.stderr.read().decode(errors="replace")[-2000:])
+        time.sleep(0.3)
+    yield b
+    proc.terminate()
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        proc.kill()

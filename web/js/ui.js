@@ -295,18 +295,20 @@ function openFireCard(feature, x, y) {
         onclick: () => { closePicker(); setTarget(pt); toast(`FOCUS DESIGNATED ${fmtPos(pt, 3)}`); } }, 'DESIGNATE FOCUS'),
       h('button', { title: 'Move the board clock to the detection time', onclick: () => { closePicker(); clock.set(d.time); } }, 'CLOCK TO')),
   );
-  placePicker(x, y);
+  placePicker(x, y, pt);
 }
 
 function initPointer() {
-  let pending = null;
+  let pending = null, touchedAt = 0;
+  // A tap also sends a stand-in mouse move: hover tooltips are for a mouse only.
+  map.on('touchstart', () => { touchedAt = Date.now(); hideTip(); });
   map.on('mousemove', (e) => {
     pending = e;
     requestAnimationFrame(() => {
       if (!pending) return;
       const ev = pending; pending = null;
       $('#ro-cursor').textContent = fmtPos([ev.lngLat.lng, ev.lngLat.lat], 3);
-      if (S.drawing) { hideTip(); return; }                      // the polygon tool has the pointer
+      if (S.drawing || Date.now() - touchedAt < 1500) { hideTip(); return; }   // the polygon tool has the pointer, or a finger
       const { clientX: x, clientY: y } = ev.originalEvent;
       if (!$('#picker').hidden) { hideTip(); return; }          // a card is open; keep it unobstructed
       const note = S.designating ? null : annotationAt(ev.point);
@@ -395,9 +397,11 @@ function initPointer() {
     });
   });
   map.on('mouseout', () => { pending = null; hideTip(); hoverRecord(null); $('#ro-cursor').textContent = '---'; });
-  map.on('movestart', closePicker);
+  // A card the user has moved stays open while the globe turns (its line follows); others close.
+  map.on('movestart', () => { if (!$('#picker').classList.contains('moved')) closePicker(); });
   map.on('click', (e) => {
     if (S.drawing) return;
+    if (Date.now() - touchedAt < 1500) hideTip();
     closePicker();
     if (S.designating) { setTarget([+e.lngLat.lng.toFixed(5), +e.lngLat.lat.toFixed(5)]); toast(`FOCUS DESIGNATED ${fmtPos([e.lngLat.lng, e.lngLat.lat], 3)}`); return; }
     const note = annotationAt(e.point);

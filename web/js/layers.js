@@ -3,6 +3,7 @@
 // owns the right-click menu on the globe.
 
 import { S, on, emit } from './state.js';
+import { every } from './schedule.js';
 import { map } from './globe.js';
 import { presetsFor } from './viz.js';
 import { setActive, setTarget, setTargetArea, unrenderScene, mosaicInfo, clearMosaic } from './mission.js';
@@ -171,7 +172,7 @@ function render() {
 
 // ---------------------------------------------------------------- right-click menu
 
-let menu = null, downAt = null;
+let menu = null, downAt = null, touchOpenAt = 0;
 
 function closeMenu() {
   if (menu) { menu.remove(); menu = null; }
@@ -181,7 +182,10 @@ function openMenu(e) {
   closeMenu();
   const pt = [+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)];
   const { clientX: x0, clientY: y0 } = e.originalEvent;
-  const item = (label, fn, cls = '') => h('button', { class: cls, onclick: () => { closeMenu(); fn(); } }, label);
+  const touch = !(e.originalEvent instanceof MouseEvent);
+  touchOpenAt = touch ? Date.now() : 0;
+  // A finger lifting after press and hold can land as a click on an item under it: ignore that one.
+  const item = (label, fn, cls = '') => h('button', { class: cls, onclick: () => { if (Date.now() - touchOpenAt < 700) return; closeMenu(); fn(); } }, label);
   menu = h('div', { id: 'ctxmenu', class: 'panel', role: 'menu' },
     h('div', { class: 'cm-head' }, fmtPos(pt, 4)),
     h('div', { class: 'cm-group' }, 'FOCUS'),
@@ -205,24 +209,46 @@ function openMenu(e) {
   const w = menu.offsetWidth, ht = menu.offsetHeight;
   menu.style.left = `${Math.min(window.innerWidth - w - 8, x + 2)}px`;
   menu.style.top = `${Math.min(window.innerHeight - ht - 8, y + 2)}px`;
-  menu.querySelector('button').focus();
+  if (!touch) menu.querySelector('button').focus();
 }
 
 export function initLayers() {
   $('#tab-layers').addEventListener('click', () => { showTab('layers'); render(); });
   for (const ev of ['aoi', 'active', 'results', 'rendered', 'firms', 'ais', 'adsb', 'quakes', 'cams', 'intel', 'visible', 'layers', 'basemap']) on(ev, render);
-  setInterval(() => { if (!$('#pane-layers').hidden) render(); }, 10000);
+  every(10000, render, { when: () => !$('#pane-layers').hidden });
   // Right-click (or ctrl-click) opens the menu; a right-drag rotates the globe instead.
   map.on('mousedown', (e) => { if (e.originalEvent.button === 2) downAt = [e.point.x, e.point.y]; });
+  // On a touch screen, press and hold opens the same menu.
+  let hold = null, heldAt = 0;
+  const cancelHold = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
+  map.on('touchstart', (e) => {
+    cancelHold();
+    const touches = e.originalEvent.touches;
+    if (S.drawing || touches.length !== 1) return;
+    const { clientX: x, clientY: y } = touches[0];
+    hold = { x, y, timer: setTimeout(() => {
+      hold = null;
+      heldAt = Date.now();
+      openMenu({ lngLat: e.lngLat, originalEvent: { clientX: x, clientY: y } });
+    }, 550) };
+  });
+  map.on('touchmove', (e) => {
+    const t = e.originalEvent.touches[0];
+    if (hold && (!t || e.originalEvent.touches.length > 1 || Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 10)) cancelHold();
+  });
+  map.on('touchend', cancelHold);
+  map.on('touchcancel', cancelHold);
   map.on('contextmenu', (e) => {
-    if (S.drawing) return;
+    if (S.drawing || Date.now() - heldAt < 1500) return;          // a long press already opened it
     if (downAt && Math.hypot(e.point.x - downAt[0], e.point.y - downAt[1]) > 5) { downAt = null; return; }
     downAt = null;
     e.originalEvent.preventDefault();
     openMenu(e);
   });
-  map.on('movestart', closeMenu);
-  document.addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); });
+  map.on('movestart', () => { if (Date.now() - heldAt > 800) closeMenu(); });
+  // After a press and hold, the browser may send a stand-in mouse press when the finger lifts: ignore it.
+  document.addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target) && Date.now() - heldAt > 1500) closeMenu(); });
+  document.addEventListener('touchstart', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); }, { passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
   const ruler = $('#btn-ruler');
   if (ruler) ruler.addEventListener('click', () => startTool('measure'));

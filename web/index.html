@@ -23,7 +23,7 @@
   </div>
 
   <div class="dropdown" id="links">
-    <button id="btn-links" aria-haspopup="true" aria-expanded="false" aria-controls="links-menu" title="Data links"><i id="links-lamp" class="lamp-i"></i>LINKS <span id="links-ct" class="links-ct"></span></button>
+    <button id="btn-links" aria-haspopup="true" aria-expanded="false" aria-controls="links-menu" title="Data links"><i id="links-lamp" class="lamp-i"></i>LINKS <span id="links-ct" class="links-ct"></span><span class="caret" aria-hidden="true"></span></button>
     <div id="links-menu" class="panel" role="menu" hidden>
       <div class="om-group">DATA LINKS</div>
       <div id="lamps" aria-label="Data link status"></div>
@@ -73,6 +73,7 @@
           <button id="btn-grat" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>GRID<span>LATITUDE / LONGITUDE LINES</span></button>
           <button id="btn-night" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>NIGHT<span>DAY / NIGHT TERMINATOR</span></button>
           <button id="btn-crt" class="om-check on" role="menuitemcheckbox" aria-checked="true"><i></i>CRT<span>DISPLAY SCANLINES</span></button>
+          <button id="btn-key" class="om-check on" role="menuitemcheckbox" aria-checked="true" title="The map key (K)"><i></i>KEY<span>MAP KEY</span></button>
           <div class="om-group">CLOCK SPEED</div>
           <div class="om-rates" role="group" aria-label="Clock speed">
             <button data-rate="1" class="on" title="Real time">1X</button>
@@ -82,9 +83,12 @@
           <div class="om-note" id="om-note">SPEEDS UP THE BOARD CLOCK: SATELLITES, TRACKS AND, IN METEO, THE WEATHER.</div>
           <div class="om-group">TOOLS</div>
           <button id="btn-ruler" class="om-check om-act" role="menuitem" title="Measure a distance (or right-click the globe)"><i></i>RULER<span>MEASURE A DISTANCE</span></button>
+          <button id="btn-card-menu" class="om-check om-act phone-only" role="menuitem" title="Make a share card of the current view"><i></i>CARD<span>SHARE CARD OF THIS VIEW</span></button>
+          <button id="btn-guide-menu" class="om-check om-act" role="menuitem" title="What each part of the board does, and the keyboard shortcuts (?)"><i></i>GUIDE<span>TOUR AND SHORTCUTS</span></button>
         </div>
       </div>
       <button id="btn-card" title="Make a share card of the current view">CARD</button>
+      <button id="btn-guide" title="Guide: what each part of the board does, and the keyboard shortcuts (?)" aria-label="Guide and keyboard shortcuts">?</button>
     </div>
   </div>
 </header>
@@ -155,6 +159,21 @@
   </div>
   <div class="credits" id="credits"></div>
 </footer>
+
+<aside id="legend" class="panel" aria-label="Map key" hidden>
+  <div class="lg-bar">
+    <button id="legend-head" class="lg-head" aria-expanded="true" aria-controls="legend-body" title="Fold the key to one line, or open it"><i class="chev" aria-hidden="true"></i><b>KEY</b><span id="legend-sum"></span></button>
+    <button id="legend-close" class="x" title="Remove the key from the map (K or OPTIONS > KEY brings it back)" aria-label="Remove the key">X</button>
+  </div>
+  <div id="legend-body"></div>
+</aside>
+
+<nav id="mnav" aria-label="Panels">
+  <button data-pane="assets" title="Satellites, ships, aircraft, cameras and hazards">ASSETS</button>
+  <button data-pane="intel" title="Telegram channel monitor">INTEL<span class="ct" id="mnav-intel"></span></button>
+  <button data-pane="layers" title="Everything on the map, and the map tools">LAYERS</button>
+  <button data-pane="key" title="The map key">KEY</button>
+</nav>
 
 <div id="tooltip" hidden></div>
 <div id="picker" class="panel" hidden></div>

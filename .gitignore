@@ -6,6 +6,8 @@ data/
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.venv-dev/
 
 # Editors and OS
 .DS_Store

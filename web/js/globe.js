@@ -211,9 +211,18 @@ export function syncPadding() {
   map.easeTo({ padding: boardPadding(), duration: 500 });
 }
 
+const empty = new Set();          // sources last given no features: setting them empty again would only redraw
+
 export function setData(id, features) {
   const src = map && map.getSource(id);
-  if (src) src.setData(Array.isArray(features) ? { type: 'FeatureCollection', features } : features);
+  if (!src) return;
+  if (Array.isArray(features) && !features.length) {
+    if (empty.has(id)) return;
+    empty.add(id);
+  } else {
+    empty.delete(id);
+  }
+  src.setData(Array.isArray(features) ? { type: 'FeatureCollection', features } : features);
 }
 
 export function updateNight(ms) {

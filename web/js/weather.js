@@ -6,6 +6,7 @@
 // its archive API (ECMWF ERA5 reanalysis).
 
 import { clock } from './state.js';
+import { anchor, makeMovable, release } from './tether.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY } from './basemap.js';
 import { h, fmtPos, DAY } from './util.js';
@@ -403,6 +404,7 @@ function pin(pt) {
 
 export function closeWeather() {
   if (!card) return;
+  release(card.el);
   card.el.remove();
   card = null;
   pin(null);
@@ -420,6 +422,8 @@ export async function openWeather(pt, x, y, tab = 'now') {
   const top = document.getElementById('topbar').offsetHeight + 10;
   el.style.left = `${Math.max(10, Math.min(window.innerWidth - w - 10, x + 16))}px`;
   el.style.top = `${top}px`;
+  makeMovable(el);
+  anchor(el, pt);
   pin(pt);
   if (tab === 'history') loadHistory(card.hist.from, card.hist.to);
   const mine = card;

@@ -3,6 +3,7 @@
 // once a second, so they glide instead of jumping.
 
 import { emit } from './state.js';
+import { every, stop } from './schedule.js';
 import { map, setData } from './globe.js';
 import { INK } from './basemap.js';
 import { setTarget } from './mission.js';
@@ -17,7 +18,7 @@ export const CLASSES = [
   ['LIGHT AIRCRAFT', '#c49cff'], ['HELICOPTER', '#6fdc8c'], ['DRONE / BALLOON', '#f4f4f4'], ['OTHER / UNKNOWN', '#8a9ba8'],
 ];
 
-const ALT_STOPS = [[0, '#ff9f43'], [4000, '#ffd27a'], [10000, '#c6ff5c'], [20000, '#5ac8fa'], [30000, '#7d8cff'], [40000, '#e07dff']];
+export const ALT_STOPS = [[0, '#ff9f43'], [4000, '#ffd27a'], [10000, '#c6ff5c'], [20000, '#5ac8fa'], [30000, '#7d8cff'], [40000, '#e07dff']];
 
 const CATEGORY = {
   A1: 'LIGHT (UNDER 7 T)', A2: 'SMALL (7 TO 34 T)', A3: 'LARGE (34 TO 136 T)', A4: 'HIGH-VORTEX LARGE (E.G. B757)', A5: 'HEAVY (OVER 136 T)',
@@ -107,7 +108,7 @@ function iconUrl(shape, colour) {
 }
 
 const shapeOf = (k, cat) => (k === 5 || cat === 'A7' ? 'heli' : k === 6 || (cat && cat[0] === 'C') ? 'dot' : 'plane');
-const classIcons = CLASSES.map(([, c], k) => iconUrl(k === 5 ? 'heli' : k === 6 ? 'dot' : 'plane', c));
+export const classIcons = CLASSES.map(([, c], k) => iconUrl(k === 5 ? 'heli' : k === 6 ? 'dot' : 'plane', c));
 
 function colourExpr() {
   if (adsb.colour === 'alt') {
@@ -246,7 +247,7 @@ export function setAdsb(patch) {
   const was = adsb.on;
   Object.assign(adsb, patch);
   applyStyle();
-  clearInterval(refreshTimer); clearInterval(tickTimer);
+  stop(refreshTimer); stop(tickTimer);
   if (!adsb.on) {
     request += 1;
     list = []; trails = [];
@@ -259,8 +260,8 @@ export function setAdsb(patch) {
     emit('adsb');
     return;
   }
-  refreshTimer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
-  tickTimer = setInterval(() => { if (!document.hidden) draw(); }, 1000);
+  refreshTimer = every(REFRESH_MS, load);
+  tickTimer = every(1000, draw);
   if (!was || 'trails' in patch) load();
   else draw();
   render();
@@ -372,7 +373,8 @@ export async function openAircraft(hex, x, y) {
         map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 120, maxZoom: 11, duration: 1200 });
       } }, 'SHOW TRAIL') : ''),
   );
-  placePicker(x, y);
+  // The line from a moved card follows the aircraft as it flies.
+  placePicker(x, y, () => { const a = list.find((p) => p.x === hex || p.x === d.hex); return a ? now(a, Date.now() / 1000 + skew) : pt; });
 }
 
 /** Flies to an aircraft from a list and opens its card. */
@@ -512,11 +514,8 @@ function render() {
         h('span', { class: 'k' }, 'TYPES'),
         h('div', { class: 'i-cats' }, CLASSES.map(([label], k) => h('button', {
           class: adsb.hidden.has(k) ? 'off' : '', title: `${label}. Click to ${adsb.hidden.has(k) ? 'show' : 'hide'}.`,
-          onclick: () => { if (adsb.hidden.has(k)) adsb.hidden.delete(k); else adsb.hidden.add(k); applyStyle(); render(); },
+          onclick: () => { if (adsb.hidden.has(k)) adsb.hidden.delete(k); else adsb.hidden.add(k); applyStyle(); render(); emit('adsb'); },
         }, h('img', { src: classIcons[k], alt: label, style: { width: '16px', height: '16px' } }))))),
-      adsb.colour === 'alt' ? h('div', { class: 'ad-scale' },
-        h('i', { style: { background: `linear-gradient(90deg, ${ALT_STOPS.map(([a, c]) => `${c} ${(a / 40000) * 100}%`).join(', ')})` } }),
-        h('div', null, ...['0', '10K', '20K', '30K', '40K FT'].map((t) => h('span', null, t)))) : '',
       statusLine())
       : '',
   );
@@ -539,5 +538,7 @@ export function initAdsb() {
     moveTimer = setTimeout(load, 500);
   });
   // emergency rings pulse
-  setInterval(() => { if (adsb.on && map.getLayer('cy-adsb-alert')) map.setPaintProperty('cy-adsb-alert', 'circle-stroke-opacity', Date.now() % 2000 < 1000 ? 1 : 0.35); }, 500);
+  // Only while an aircraft in view is squawking an emergency: each change redraws the map.
+  every(500, () => map.setPaintProperty('cy-adsb-alert', 'circle-stroke-opacity', Date.now() % 2000 < 1000 ? 1 : 0.35),
+    { when: () => adsb.on && list.some((a) => a.e) && !!map.getLayer('cy-adsb-alert') });
 }

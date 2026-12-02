@@ -3,6 +3,7 @@
 // be cancelled from the bar whichever panel is open.
 
 import { $, h } from './util.js';
+import { every } from './schedule.js';
 
 const jobs = new Map();
 let seq = 0, frame = 0;
@@ -45,7 +46,7 @@ function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
 
-setInterval(() => { if ([...jobs.values()].some((j) => j.state === 'running')) schedule(); }, 1000);
+every(1000, schedule, { when: () => [...jobs.values()].some((j) => j.state === 'running') });
 
 /**
  * Registers a running process. Returns { update(progress 0..1, note), done(note), fail(note), cancelled() }.

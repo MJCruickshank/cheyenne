@@ -25,11 +25,12 @@ import { notes } from './annotations.js';
 import { lineKm, fmtKm, fmtNm } from './draw.js';
 import { drawScene, creditFor, nonCommercial, boxAround, sameDay, coverage } from './frames.js';
 import { $, h, toast, isoDay, stamp, fmtPos, clamp, DAY } from './util.js';
+import {
+  T, INK, INK_HI, INK_DIM, LINE, LINE_HI, AMBER, ON_MAP, ON_MAP_AMBER, useTheme, tone,
+  setFont, text, wrap, background, header, panel, tag, brackets, scaleBar, northArrow, scanlines, footer, mPerPx,
+} from './cardkit.js';
 
-const INK = '#8ff5dd', INK_HI = '#e2fff7', INK_DIM = '#3f9c8b', INK_FAINT = '#1f5a50';
-const LINE = '#17564d', LINE_HI = '#2a9482', AMBER = '#ffb300', BG = '#010608', PANEL = 'rgba(2, 12, 14, 0.92)';
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const DISPLAY = '"Share Tech Mono", "IBM Plex Mono", ui-monospace, monospace';
+let lastTheme = 'dark';                 // the look picked last, for the next card
 
 const FORMATS = {
   wide: { W: 1600, H: 900, u: 1, label: '16:9', hint: 'X, Bluesky, LinkedIn, Telegram' },
@@ -41,178 +42,6 @@ const dayText = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate(
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------------------------------------------------------------- drawing primitives
-
-function setFont(g, size, { weight = 400, display = false, ls = 0.04 } = {}) {
-  g.font = `${weight} ${size}px ${display ? DISPLAY : MONO}`;
-  if ('letterSpacing' in g) g.letterSpacing = `${(size * ls).toFixed(2)}px`;
-}
-
-function text(g, str, x, y, size, color, opts = {}) {
-  setFont(g, size, opts);
-  g.fillStyle = color;
-  g.textAlign = opts.align || 'left';
-  g.textBaseline = opts.base || 'alphabetic';
-  if (opts.glow) { g.shadowColor = opts.glow; g.shadowBlur = size * 0.45; }
-  g.fillText(str, x, y);
-  g.shadowBlur = 0;
-  g.textAlign = 'left';
-  return g.measureText(str).width;
-}
-
-/** Breaks `str` into lines no wider than `w`; the last allowed line ends in an ellipsis if cut. */
-function wrap(g, str, w, maxLines, size, opts = {}) {
-  setFont(g, size, opts);
-  const words = String(str).replace(/\s+/g, ' ').trim().split(' ');
-  const lines = [];
-  let cur = '';
-  for (let i = 0; i < words.length; i++) {
-    let word = words[i];
-    while (g.measureText(word).width > w) {                     // a single over-long word: hard-break it
-      let k = word.length - 1;
-      while (k > 1 && g.measureText(word.slice(0, k)).width > w) k--;
-      if (cur) { lines.push(cur); cur = ''; }
-      lines.push(word.slice(0, k)); word = word.slice(k);
-    }
-    const next = cur ? `${cur} ${word}` : word;
-    if (g.measureText(next).width <= w) cur = next;
-    else { lines.push(cur); cur = word; }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length > maxLines) {
-    const kept = lines.slice(0, maxLines);
-    let last = kept[maxLines - 1];
-    while (last && g.measureText(`${last}…`).width > w) last = last.slice(0, -1);
-    kept[maxLines - 1] = `${last.trimEnd()}…`;
-    return kept;
-  }
-  return lines;
-}
-
-function background(g, W, H) {
-  g.fillStyle = BG; g.fillRect(0, 0, W, H);
-  const glow = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.62);
-  glow.addColorStop(0, 'rgba(18, 74, 66, 0.20)'); glow.addColorStop(0.6, 'rgba(4, 22, 22, 0.08)'); glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  g.fillStyle = glow; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(23, 86, 77, 0.10)';
-  for (let x = 47; x < W; x += 48) g.fillRect(x, 0, 1, H);
-  for (let y = 47; y < H; y += 48) g.fillRect(0, y, W, 1);
-}
-
-function brandMark(g, cx, cy, r) {
-  g.save();
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.closePath();
-  const fill = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-  fill.addColorStop(0, 'rgba(143, 245, 221, 0.18)'); fill.addColorStop(1, 'rgba(143, 245, 221, 0)');
-  g.fillStyle = fill; g.fill();
-  g.clip();
-  if (g.createConicGradient) {
-    const sweep = g.createConicGradient(-Math.PI / 2 + 0.9, cx, cy);
-    sweep.addColorStop(0, 'rgba(143, 245, 221, 0.75)'); sweep.addColorStop(0.28, 'rgba(143, 245, 221, 0)'); sweep.addColorStop(1, 'rgba(143, 245, 221, 0)');
-    g.fillStyle = sweep; g.fillRect(cx - r, cy - r, r * 2, r * 2);
-  }
-  g.fillStyle = LINE_HI; g.fillRect(cx - 0.5, cy - r, 1, r * 2);
-  g.restore();
-  g.strokeStyle = INK; g.lineWidth = 1.5;
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-}
-
-/** Top band: the board's brand on the left, the card kind and a time on the right. Returns its height. */
-function header(g, W, u, kind, when) {
-  const M = 32 * u, hh = 84 * u;
-  brandMark(g, M + 21 * u, hh / 2, 21 * u);
-  text(g, 'CHEYENNE', M + 56 * u, hh / 2 + 4 * u, 32 * u, INK_HI, { display: true, ls: 0.3, glow: 'rgba(143, 245, 221, 0.55)' });
-  text(g, 'OSINT TRACKING BOARD', M + 57 * u, hh / 2 + 22 * u, 10.5 * u, INK_DIM, { ls: 0.22 });
-  // Kind as a solid amber tag, time beneath it.
-  setFont(g, 13 * u, { weight: 600, ls: 0.12 });
-  const tw = g.measureText(kind).width + 16 * u;
-  const tx = W - M - tw, ty = hh / 2 - 22 * u;
-  g.fillStyle = AMBER; g.fillRect(tx, ty, tw, 22 * u);
-  text(g, kind, tx + 8 * u, ty + 15.5 * u, 13 * u, BG, { weight: 600, ls: 0.12 });
-  if (when) text(g, when, W - M, hh / 2 + 22 * u, 13 * u, INK, { align: 'right', ls: 0.1 });
-  g.fillStyle = LINE; g.fillRect(M, hh, W - 2 * M, 1);
-  return hh;
-}
-
-/** A board panel: dark fill, line border and the gradient head with an amber marker. Returns the head height. */
-function panel(g, x, y, w, hgt, u, title, { color = INK_HI, right = '', rightColor = INK } = {}) {
-  g.fillStyle = PANEL; g.fillRect(x, y, w, hgt);
-  const head = 38 * u;
-  const grad = g.createLinearGradient(x, 0, x + w, 0);
-  grad.addColorStop(0, 'rgba(42, 148, 130, 0.24)'); grad.addColorStop(1, 'rgba(42, 148, 130, 0.03)');
-  g.fillStyle = grad; g.fillRect(x, y, w, head);
-  g.fillStyle = LINE; g.fillRect(x, y + head, w, 1);
-  g.strokeStyle = LINE; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, hgt - 1);
-  g.fillStyle = AMBER; g.fillRect(x + 12 * u, y + 12 * u, 6 * u, 14 * u);
-  text(g, title, x + 28 * u, y + 25 * u, 17 * u, color, { display: true, ls: 0.14 });
-  if (right) text(g, right, x + w - 12 * u, y + 25 * u, 15 * u, rightColor, { display: true, ls: 0.1, align: 'right' });
-  return head;
-}
-
-function tag(g, x, y, str, u, color = INK) {
-  setFont(g, 12 * u, { weight: 500, ls: 0.1 });
-  const w = g.measureText(str).width + 12 * u;
-  g.strokeStyle = color; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, 20 * u);
-  text(g, str, x + 6 * u, y + 15 * u, 12 * u, color, { weight: 500, ls: 0.1 });
-  return w;
-}
-
-function brackets(g, x, y, w, hgt, u, color = INK) {
-  const L = 20 * u;
-  g.strokeStyle = color; g.lineWidth = 2 * u;
-  g.beginPath();
-  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + hgt, 1, -1], [x + w, y + hgt, -1, -1]]) {
-    g.moveTo(cx, cy + dy * L); g.lineTo(cx, cy); g.lineTo(cx + dx * L, cy);
-  }
-  g.stroke();
-}
-
-/** Scale bar for `mPerPx` metres per card pixel, at bottom-left of the box. */
-function scaleBar(g, x, y, u, mPerPx) {
-  if (!(mPerPx > 0)) return;
-  const target = 150 * u * mPerPx;
-  const pow = 10 ** Math.floor(Math.log10(target));
-  const m = [1, 2, 5, 10].map((k) => k * pow).filter((v) => v <= target).pop() || pow;
-  const len = m / mPerPx;
-  const label = m >= 1000 ? `${m / 1000} KM` : `${m} M`;
-  setFont(g, 13 * u, { weight: 500, ls: 0.08 });
-  g.fillStyle = 'rgba(1, 6, 8, 0.72)'; g.fillRect(x - 8 * u, y - 24 * u, len + g.measureText(label).width + 26 * u, 34 * u);
-  g.fillStyle = INK_HI;
-  g.fillRect(x, y, len, 2 * u); g.fillRect(x, y - 6 * u, 2 * u, 8 * u); g.fillRect(x + len - 2 * u, y - 6 * u, 2 * u, 8 * u);
-  text(g, label, x + len + 8 * u, y + 3 * u, 13 * u, INK_HI, { weight: 500, ls: 0.08 });
-}
-
-function northArrow(g, x, y, u, bearing) {
-  g.save(); g.translate(x, y); g.rotate((-bearing * Math.PI) / 180);
-  g.fillStyle = 'rgba(1, 6, 8, 0.72)'; g.beginPath(); g.arc(0, 0, 17 * u, 0, Math.PI * 2); g.fill();
-  g.fillStyle = INK_HI; g.beginPath(); g.moveTo(0, -12 * u); g.lineTo(6 * u, 6 * u); g.lineTo(0, 2 * u); g.lineTo(-6 * u, 6 * u); g.closePath(); g.fill();
-  g.restore();
-  text(g, 'N', x, y - 21 * u, 11 * u, INK_HI, { align: 'center', weight: 600 });
-}
-
-function scanlines(g, W, H) {
-  g.fillStyle = 'rgba(0, 0, 0, 0.09)';
-  for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
-  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
-  v.addColorStop(0, 'rgba(0, 0, 0, 0)'); v.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
-  g.fillStyle = v; g.fillRect(0, 0, W, H);
-}
-
-/** Credits along the bottom: wrapped to two lines, with the generation time on the right. */
-function footer(g, W, H, u, credits, note) {
-  const M = 32 * u, top = H - 58 * u;
-  g.fillStyle = LINE; g.fillRect(M, top, W - 2 * M, 1);
-  const right = `CHEYENNE // ${stamp(Date.now())}`;
-  setFont(g, 11 * u, { ls: 0.08 });
-  const rw = g.measureText(right).width;
-  const lines = wrap(g, credits, W - 2 * M - rw - 30 * u, note ? 1 : 2, 11 * u, { ls: 0.08 });
-  lines.forEach((l, i) => text(g, l, M, top + 22 * u + i * 17 * u, 11 * u, INK_DIM, { ls: 0.08 }));
-  if (note) text(g, note, M, top + 39 * u, 11 * u, AMBER, { ls: 0.08 });
-  text(g, right, W - M, top + 22 * u, 11 * u, INK_DIM, { align: 'right', ls: 0.08 });
-}
-
-/** Metres per pixel of Web Mercator at a latitude, for an image spanning `lonSpan` degrees over `px` pixels. */
-const mPerPx = (lonSpan, px, lat) => (lonSpan / 360) * 40075016.686 * Math.cos((lat * Math.PI) / 180) / px;
 
 async function fontsReady() {
   try {
@@ -457,12 +286,13 @@ function drawShot(g, shot, [mx, my, mw, mh], u, pt, mark) {
   setFont(g, 13 * u, { weight: 500, ls: 0.08 });
   const cw = g.measureText(pos).width + 20 * u;
   g.fillStyle = 'rgba(1, 6, 8, 0.78)'; g.fillRect(mx + 12 * u, my + 12 * u, cw, 26 * u);
-  text(g, pos, mx + 22 * u, my + 30 * u, 13 * u, INK_HI, { weight: 500, ls: 0.08 });
+  text(g, pos, mx + 22 * u, my + 30 * u, 13 * u, ON_MAP, { weight: 500, ls: 0.08 });
   if (shot.pitch < 5 && shot.zoom >= 4.5) scaleBar(g, mx + 24 * u, my + mh - 20 * u, u, (shot.mPerCss * shot.cropW) / mw);
   if (Math.abs(shot.bearing) > 0.5) northArrow(g, mx + mw - 30 * u, my + 40 * u, u, shot.bearing);
 }
 
 async function drawAlertCard(fmt, a, shot, opts) {
+  useTheme(opts.theme);
   const { W, H, u } = fmt;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -491,7 +321,7 @@ async function drawAlertCard(fmt, a, shot, opts) {
   let ix = sx + pad;
   if (a.icon) { g.drawImage(a.icon, ix, y, 46 * u, 46 * u); ix += 58 * u; }
   const headLines = wrap(g, opts.headline || a.place, sx + sw - pad - ix, 2, 27 * u, { display: true, ls: 0.06 });
-  headLines.forEach((l, i) => text(g, l, ix, y + 24 * u + i * 30 * u, 27 * u, INK_HI, { display: true, ls: 0.06, glow: 'rgba(143, 245, 221, 0.35)' }));
+  headLines.forEach((l, i) => text(g, l, ix, y + 24 * u + i * 30 * u, 27 * u, INK_HI, { display: true, ls: 0.06, glow: T.GLOW }));
   y += Math.max(46 * u, 30 * u * headLines.length) + 6 * u;
   const sub = wrap(g, a.placeLine, sx + sw - pad - ix, 1, 12.5 * u, { ls: 0.08 });
   if (sub.length) { text(g, sub[0], ix, y + 8 * u, 12.5 * u, INK_DIM, { ls: 0.08 }); y += 18 * u; }
@@ -547,7 +377,7 @@ async function drawAlertCard(fmt, a, shot, opts) {
 
   const nc = shot.scenes.some(({ rec }) => nonCommercial(rec));
   footer(g, W, H, u, alertCredits(a, shot), nc ? 'IMAGERY CC BY-NC 4.0: NON-COMMERCIAL USE ONLY' : '');
-  if (opts.scanlines) scanlines(g, W, H);
+  if (opts.scanlines && T.dark) scanlines(g, W, H);
   return cv;
 }
 
@@ -572,7 +402,7 @@ export async function openAlertCard(a) {
   await fontsReady();
   let icon = null;
   if (a.iconUrl) { icon = new Image(); icon.src = a.iconUrl; try { await icon.decode(); } catch { icon = null; } }
-  const state = { fmt: 'wide', zoom: 0, headline: '', scanlines: !$('#crt').classList.contains('off') };
+  const state = { fmt: 'wide', zoom: 0, headline: '', scanlines: !$('#crt').classList.contains('off'), theme: lastTheme };
   const shots = new Map();
   let lastShot = null;
   openDialog({
@@ -582,7 +412,8 @@ export async function openAlertCard(a) {
       ['FORMAT', seg(Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), state.fmt, (v) => { state.fmt = v; redraw(); })],
       ['MAP', seg([[-1, 'WIDER'], [0, 'AS SHOWN'], [1, 'CLOSER'], [2, 'CLOSER +']], state.zoom, (v) => { state.zoom = v; redraw(); })],
       ['HEADLINE', h('input', { type: 'text', value: state.headline, placeholder: a.place, maxlength: 60, 'aria-label': 'Headline', oninput: (e) => { state.headline = e.target.value.toUpperCase(); redraw(400); } })],
-      ['STYLE', check('SCANLINES', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
+      ['LOOK', seg([['dark', 'DARK BOARD', 'The board as it looks on screen'], ['light', 'LIGHT PAPER', 'Dark text on a light page, for reports and print']], state.theme, (v) => { state.theme = v; lastTheme = v; redraw(); })],
+      ['STYLE', check('SCANLINES (DARK ONLY)', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
     ],
     note: 'THE MAP IS CAPTURED FROM THE BOARD AS IT IS NOW: TURN ON FIRMS, AIS OR IMAGERY FIRST TO INCLUDE THEM.',
     draw: async (signal) => {
@@ -615,6 +446,7 @@ function mapTitle(shot) {
 }
 
 async function drawMapCard(fmt, shot, opts) {
+  useTheme(opts.theme);
   const { W, H, u } = fmt;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -631,7 +463,7 @@ async function drawMapCard(fmt, shot, opts) {
   const pad = 16 * u, inner = sw - 2 * pad, keyW = 112 * u, rowH = 22 * u;
   let y = sy + head + pad;
   const title = wrap(g, opts.headline || mapTitle(shot), inner, 2, 27 * u, { display: true, ls: 0.06 });
-  title.forEach((l, i) => text(g, l, sx + pad, y + 24 * u + i * 31 * u, 27 * u, INK_HI, { display: true, ls: 0.06, glow: 'rgba(143, 245, 221, 0.35)' }));
+  title.forEach((l, i) => text(g, l, sx + pad, y + 24 * u + i * 31 * u, 27 * u, INK_HI, { display: true, ls: 0.06, glow: T.GLOW }));
   y += title.length * 31 * u + 14 * u;
   const widthKm = (shot.mPerCss * shot.cropW) / 1000;
   const rows = [
@@ -653,10 +485,10 @@ async function drawMapCard(fmt, shot, opts) {
     const tw = (inner - (tiles.length - 1) * 10 * u) / tiles.length;
     tiles.forEach(([label, v, color], i) => {
       const tx = sx + pad + i * (tw + 10 * u);
-      g.fillStyle = 'rgba(143, 245, 221, 0.04)'; g.fillRect(tx, y, tw, 74 * u);
+      g.fillStyle = T.TINT; g.fillRect(tx, y, tw, 74 * u);
       g.strokeStyle = LINE; g.lineWidth = 1; g.strokeRect(tx + 0.5, y + 0.5, tw - 1, 74 * u - 1);
       g.fillStyle = color; g.fillRect(tx, y, 3 * u, 74 * u);
-      text(g, String(v), tx + 14 * u, y + 44 * u, 38 * u, color, { display: true, ls: 0.04 });
+      text(g, String(v), tx + 14 * u, y + 44 * u, 38 * u, tone(color), { display: true, ls: 0.04 });
       text(g, label, tx + 14 * u, y + 64 * u, 11 * u, INK_DIM, { ls: 0.14 });
     });
     y += 74 * u + 16 * u;
@@ -699,14 +531,14 @@ async function drawMapCard(fmt, shot, opts) {
   }
   const nc = shot.scenes.some(({ rec }) => nonCommercial(rec));
   footer(g, W, H, u, boardCredits(shot), nc ? 'IMAGERY CC BY-NC 4.0: NON-COMMERCIAL USE ONLY' : '');
-  if (opts.scanlines) scanlines(g, W, H);
+  if (opts.scanlines && T.dark) scanlines(g, W, H);
   return cv;
 }
 
 /** Opens the share card for the board as it is now. */
 export async function openMapCard() {
   await fontsReady();
-  const state = { fmt: 'wide', zoom: 0, headline: '', scanlines: !$('#crt').classList.contains('off') };
+  const state = { fmt: 'wide', zoom: 0, headline: '', scanlines: !$('#crt').classList.contains('off'), theme: lastTheme };
   const shots = new Map();
   let lastShot = null;
   const center = () => { const c = map.getCenter(); return [c.lng, c.lat]; };
@@ -718,7 +550,8 @@ export async function openMapCard() {
       ['FORMAT', seg(Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), state.fmt, (v) => { state.fmt = v; redraw(); })],
       ['MAP', seg([[-1, 'WIDER'], [0, 'AS SHOWN'], [1, 'CLOSER']], state.zoom, (v) => { state.zoom = v; redraw(); })],
       ['HEADLINE', h('input', { type: 'text', value: state.headline, placeholder: 'TITLE (OPTIONAL)', maxlength: 60, 'aria-label': 'Headline', oninput: (e) => { state.headline = e.target.value.toUpperCase(); redraw(400); } })],
-      ['STYLE', check('SCANLINES', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
+      ['LOOK', seg([['dark', 'DARK BOARD', 'The board as it looks on screen'], ['light', 'LIGHT PAPER', 'Dark text on a light page, for reports and print']], state.theme, (v) => { state.theme = v; lastTheme = v; redraw(); })],
+      ['STYLE', check('SCANLINES (DARK ONLY)', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
     ],
     note: 'THE CARD SHOWS THE MIDDLE OF THE BOARD AS DRAWN NOW, WITH ITS SCENES, OVERLAYS AND SHIP DETECTIONS.',
     draw: async (signal) => {
@@ -816,6 +649,7 @@ async function renderSide(pick, vizId, box, W, H, signal) {
 }
 
 async function drawCompareCard(fmt, area, km, sides, opts) {
+  useTheme(opts.theme);
   const { W, H, u } = fmt;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -832,7 +666,7 @@ async function drawCompareCard(fmt, area, km, sides, opts) {
   setFont(g, 13 * u, { ls: 0.1 });
   const rw = g.measureText(right).width;
   const tl = wrap(g, title, W - 2 * M - rw - 40 * u, 1, 30 * u, { display: true, ls: 0.08 });
-  text(g, tl[0] || '', M, 84 * u + 46 * u, 30 * u, INK_HI, { display: true, ls: 0.08, glow: 'rgba(143, 245, 221, 0.35)' });
+  text(g, tl[0] || '', M, 84 * u + 46 * u, 30 * u, INK_HI, { display: true, ls: 0.08, glow: T.GLOW });
   text(g, right, W - M, 84 * u + 30 * u, 13 * u, INK_DIM, { align: 'right', ls: 0.1 });
   text(g, `${days} DAY${days === 1 ? '' : 'S'} APART`, W - M, 84 * u + 50 * u, 13 * u, AMBER, { align: 'right', ls: 0.12, weight: 600 });
 
@@ -846,7 +680,7 @@ async function drawCompareCard(fmt, area, km, sides, opts) {
     const [ix, iy, iw, ih] = imageRect(rects[i], u);
     g.fillStyle = '#000'; g.fillRect(ix, iy, iw, ih);
     g.drawImage(side.cv, ix, iy, iw, ih);
-    if (side.cover < 0.02) text(g, side.err ? 'IMAGE UNAVAILABLE' : 'NO DATA OVER THIS AREA', ix + iw / 2, iy + ih / 2, 16 * u, AMBER, { align: 'center', ls: 0.12 });
+    if (side.cover < 0.02) text(g, side.err ? 'IMAGE UNAVAILABLE' : 'NO DATA OVER THIS AREA', ix + iw / 2, iy + ih / 2, 16 * u, ON_MAP_AMBER, { align: 'center', ls: 0.12 });
     if (area.point) {
       const cx = ix + iw / 2, cy = iy + ih / 2;
       g.strokeStyle = 'rgba(226, 255, 247, 0.75)'; g.lineWidth = 1.5 * u;
@@ -872,7 +706,7 @@ async function drawCompareCard(fmt, area, km, sides, opts) {
   });
   const nc = nonCommercial(b) || nonCommercial(a);
   footer(g, W, H, u, [...credits].filter(Boolean).join('  ·  '), nc ? 'IMAGERY CC BY-NC 4.0: NON-COMMERCIAL USE ONLY, CREDIT THE PROVIDER' : '');
-  if (opts.scanlines) scanlines(g, W, H);
+  if (opts.scanlines && T.dark) scanlines(g, W, H);
   return cv;
 }
 
@@ -889,7 +723,7 @@ export async function openCompareCard(aoi) {
   const area = compareArea(aoi);
   const vhr = [cmp.before.rec, cmp.after.rec].some((r) => r.collection === 'opendata');
   const radar = [cmp.before.rec, cmp.after.rec].every((r) => r.collection === 'nisar-gcov');
-  const state = { fmt: 'wide', km: cmp.km || (vhr ? 0.5 : radar ? 12.5 : 2.5), headline: '', scanlines: !$('#crt').classList.contains('off') };
+  const state = { fmt: 'wide', km: cmp.km || (vhr ? 0.5 : radar ? 12.5 : 2.5), headline: '', scanlines: !$('#crt').classList.contains('off'), theme: lastTheme };
   const cache = new Map();
   openDialog({
     title: 'SHARE CARD // BEFORE / AFTER',
@@ -898,7 +732,8 @@ export async function openCompareCard(aoi) {
       ['FORMAT', seg(Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), state.fmt, (v) => { state.fmt = v; redraw(); })],
       ['AREA', seg(RADII.map(([k, l]) => [k, l]), state.km, (v) => { state.km = v; cmp.km = v; redraw(); })],
       ['HEADLINE', h('input', { type: 'text', value: state.headline, placeholder: 'EVENT OR PLACE NAME', maxlength: 60, 'aria-label': 'Headline', oninput: (e) => { state.headline = e.target.value.toUpperCase(); redraw(400); } })],
-      ['STYLE', check('SCANLINES', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
+      ['LOOK', seg([['dark', 'DARK BOARD', 'The board as it looks on screen'], ['light', 'LIGHT PAPER', 'Dark text on a light page, for reports and print']], state.theme, (v) => { state.theme = v; lastTheme = v; redraw(); })],
+      ['STYLE', check('SCANLINES (DARK ONLY)', state.scanlines, (v) => { state.scanlines = v; redraw(); })],
     ],
     note: `AREA IS THE WIDTH OF THE SHORTER SIDE, ${area.point ? 'CENTRED ON THE FOCUS POINT' : 'CENTRED ON THE SCANNED AREA'}. IMAGES ARE FETCHED AT CARD RESOLUTION.`,
     draw: async (signal, progress) => {

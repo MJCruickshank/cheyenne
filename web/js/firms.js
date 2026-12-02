@@ -2,6 +2,7 @@
 // The local server caches the near-real-time files; MapLibre loads the GeoJSON in its worker.
 
 import { emit } from './state.js';
+import { every } from './schedule.js';
 import { map } from './globe.js';
 import { ANCHOR_OVERLAY } from './basemap.js';
 import { $, h, getJSON, stamp, clamp, wrapLon } from './util.js';
@@ -183,5 +184,5 @@ export function initFirms() {
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => load(false), 450);
   });
-  setInterval(() => { if (firms.on && !document.hidden) load(true); }, REFRESH_MS);
+  every(REFRESH_MS, () => load(true), { when: () => firms.on });
 }

@@ -124,14 +124,21 @@ export function plotAOI(aoi) {
 
 let lastPlot = 0, lastTracks = 0, lastNight = 0, lastTick = 0, dirty = true;
 
+/** How often to re-plot satellites: often enough that none moves more than about a pixel between plots. */
+function plotInterval() {
+  if (S.follow) return 50;
+  const kmPerPx = 40075 / (512 * 2 ** map.getZoom());             // at the equator; never finer elsewhere
+  const ms = (kmPerPx / (7.5 * Math.max(1, clock.rate))) * 1000;   // low orbits cross the ground at about 7.5 km/s
+  return Math.min(2000, Math.max(50, ms));
+}
+
 export function invalidate() { dirty = true; }
 
 export function startLoop(onTick) {
   const frame = () => {
     const wall = performance.now();
     const now = clock.now();
-    const fast = clock.rate > 1 || map.getZoom() > 6 || S.follow;
-    if (dirty || wall - lastPlot > (fast ? 50 : 250)) {
+    if (dirty || wall - lastPlot > plotInterval()) {
       lastPlot = wall;
       plotSats(now);
       plotSwaths(now);

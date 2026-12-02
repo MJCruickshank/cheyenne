@@ -62,7 +62,7 @@ class Remote:
         opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=self.ctx))
         req = urllib.request.Request(self.url, headers={"Authorization": "Bearer " + self.token, "Range": "bytes=0-0", "User-Agent": AGENT})
         try:
-            with opener.open(req, timeout=60) as r:
+            with opener.open(req, timeout=60):
                 # served directly (no redirect): use the URL itself, with the token
                 self.signed, self.signed_at = None, time.time()
                 return None

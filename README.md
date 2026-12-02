@@ -31,6 +31,7 @@ and the core features need no accounts or API keys.
 - [Data sources](#data-sources)
 - [Limitations](#limitations)
 - [Project layout](#project-layout)
+- [Development](#development)
 - [Credits and licences](#credits-and-licences)
 
 ## Features
@@ -101,11 +102,15 @@ and the core features need no accounts or API keys.
   measure distances with the ruler, or add notes, lines, arrows and outlines.
 - **Shareable views.** The address bar records the view, visualisation, fleet, focus point or area,
   time window, and which overlays (fires, earthquakes, ships, aircraft, cameras) are on.
+- **Map key, guide and keyboard.** One key explains whatever is on the map. A guide numbers the
+  main controls and lists the keyboard shortcuts; it opens the first time the board is used.
+- **Phones and tablets.** On a narrow screen the panel becomes a drawer opened from a bar along the
+  bottom, cards dock along the bottom edge, and press and hold stands in for right-click.
 
 | | |
 | --- | --- |
 | ![Sentinel-2 scene of Khartoum in false-colour infrared with the download list](docs/screenshots/optical.png) Optical: a Sentinel-2 scene in false-colour infrared | ![Sentinel-1 radar scene of ships at anchor off Suez](docs/screenshots/sar.png) Radar: ships at anchor off Suez in a Sentinel-1 scene |
-| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![Geostationary weather imagery on the globe](docs/screenshots/live.png) `METEO`: imagery from the geostationary weather satellites |
+| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![GeoColour imagery from the geostationary weather satellites on the globe, with the map key](docs/screenshots/meteo-imagery.png) `METEO`: imagery from the geostationary weather satellites |
 | ![A Vantor Legion image of the Bhote Koshi valley after the August 2026 flood](docs/screenshots/releases.png) Free releases: a 38 cm Vantor image after the 2026 Nepal flood | ![A Sentinel-2 time-lapse of Khartoum being built in the mission panel](docs/screenshots/timelapse.png) Time-lapse: 21 Sentinel-2 dates over Khartoum |
 
 ## Installation
@@ -135,6 +140,7 @@ Options:
 | `--host` | `127.0.0.1` | Interface to bind. `0.0.0.0` exposes the board to your network |
 | `--allow-host` | none | Another host name to serve the board under, such as `mybox.local`. Repeat for more. `localhost` and IP addresses always work |
 | `--intel-budget` | `0.65` | Default daily spending cap, in US dollars, for Intel place extraction |
+| `--cache-max-mb` | `1024` | Size cap for downloads kept in `.cache`, not counting the gazetteer (see [Development](#development)) |
 
 ### Optional extras
 
@@ -243,7 +249,7 @@ or for lines the length and bearing, as you go.
   `CLEAR ALL LAYERS` removes everything except annotations, which have their own `CLEAR`. Intel
   markers can be hidden here while the monitor keeps running. The tab's counter shows how many
   layers are on the map.
-- **Right-click menu.** Right-click (or Ctrl-click) the globe for: set the focus point here, draw a
+- **Right-click menu.** Right-click (or Ctrl-click) the globe, or press and hold it on a touch screen, for: set the focus point here, draw a
   focus area from here, clear the focus, the weather here (now and forecast, or history), measure
   from here, a note, line, arrow or outline from here, copy the coordinates, and zoom in. A
   right-drag still rotates the globe.
@@ -263,12 +269,59 @@ Other controls:
 - **Fires.** The `FIRMS THERMAL DETECTIONS` lamp under `HAZARDS` switches the overlay on.
   Hover a detection for its details; click it to designate it as the focus and scan for imagery.
 - **Options.** `OPTIONS` in the top bar opens a menu with `GRID`, `NIGHT` and `CRT` (the graticule,
-  the day/night terminator and the scanline effect), the clock speed and the `RULER`. When the clock
-  runs faster than real time, the speed shows on the button.
+  the day/night terminator and the scanline effect), the clock speed, the `RULER` and the `GUIDE`.
+  When the clock runs faster than real time, the speed shows on the button.
 - **Data links.** The `LINKS` lamp beside the title shows the worst state of every data link
   (orbital elements, archive, tasking, imagery, Intel, AIS, ADS-B, cameras and earthquake alerts):
-  green when all is well, amber when one is working or degraded, red when one is down, with a count.
-  Click it for each link's state.
+  a green square when all is well, amber when one is working or a triangle when degraded, and a red
+  cross when one is down, with a count. Click it for each link's state. An optional extra that has
+  not been set up, such as Intel place extraction without the Anthropic library, shows as a hollow
+  square marked `NOT SET UP` and does not count as a fault.
+
+### Guide, map key and keyboard
+
+![The field guide on first run: numbered markers on the top bar, panels, globe and timeline, with the list of what each does](docs/screenshots/guide.png)
+
+- **Guide.** The first time the board opens, the guide numbers its main controls and says what each
+  does, with the keyboard shortcuts and a few tips. Open it again with `?` in the top bar, the `?`
+  key or `OPTIONS` > `GUIDE`.
+- **Map key.** The `KEY` panel at the bottom right explains whatever is switched on: aircraft types
+  or altitude colours, ship types and AIS coverage, Intel report icons, fire radiative power,
+  earthquake age and size, the camera kinds, and the `METEO` imagery times or colour scale. Its
+  heading folds it to one line, and its `X` takes it off the map altogether; `K` or `OPTIONS` >
+  `KEY` brings it back. The board remembers which.
+- **Moving cards.** Drag a pop-up card (a report, an earthquake, a fire, a ship or aircraft, the
+  weather card or the camera viewer) by its heading to move it out of the way. Once moved, a dashed
+  line joins it to the place it describes and follows as the globe turns; for an aircraft it
+  follows the aircraft. A moved card stays open while you pan, and the camera viewer stays where
+  you put it when you open the next camera. On a phone the cards stay docked at the bottom.
+- **Keyboard.** Press a key when no text box has the cursor:
+
+  | Key | Does | Key | Does |
+  | --- | --- | --- | --- |
+  | `?` | Guide | `/` | Find a place |
+  | `K` | Map key on or off | `1` `2` `3` | Assets, Intel or Layers panel |
+  | `A` | Aircraft on or off | `S` | Ships on or off |
+  | `F` | Fires on or off | `E` | Earthquakes on or off |
+  | `C` | Cameras on or off | `V` `I` `M` | Vector, imagery or `METEO` |
+  | `[` `]` | Clock back or forward an hour | `L` | Clock back to live |
+  | `G` | Grid | `N` | Night shading |
+  | `R` | Ruler | `Esc` | Close the open menu, card or viewer |
+
+  Tab reaches every button and list row; Enter or Space opens a row. Lamps differ in shape as well
+  as colour, and so do the camera kinds on the map (a filled dot for live video, a ring for a clip
+  and a small dot for a still).
+
+### Phones and tablets
+
+![Cheyenne on a phone: cameras over London, the Trackable Assets drawer with fires and earthquakes, and a TfL camera clip in the viewer](docs/screenshots/phone.png)
+
+At 820 pixels wide and below (phones, and tablets held upright), the top bar folds onto two rows and
+the left panel becomes a drawer: `ASSETS`, `INTEL` and `LAYERS` along the bottom open it, and
+tapping the same button again, or the grip at its top, closes it. `KEY` opens the map key. The
+mission panel, camera viewer, weather card and other cards dock along the bottom edge, full width.
+Press and hold the globe for the right-click menu. The time steps, the timeline and the readouts
+are left out on a phone; the share card moves into `OPTIONS`.
 
 ### Share cards
 
@@ -277,6 +330,8 @@ Other controls:
 | ![Alert card: an unverified Telegram claim of a strike at Ras Tanura, Saudi Arabia, on the imagery basemap beside the report text](docs/screenshots/card-alert.png) Alert card: an unverified claim from a Telegram channel, on the imagery basemap | ![Before / after card: two Sentinel-2 images of a storage-tank site on the Saudi Red Sea coast, three days apart, the second with a smoke plume](docs/screenshots/card-before-after.png) Before / after card: two Sentinel-2 images three days apart |
 
 Cards are PNG images drawn in the board's own style, for posting on social media.
+
+![A map card in the light paper look: fires, earthquakes and cameras across northern California beside a white details panel](docs/screenshots/card-light.png)
 
 - **Map card.** `CARD` in the top bar captures the middle of the board as it is drawn now, beside
   a panel listing what is on it: the rendered scenes, fire detections, ships, Intel reports,
@@ -295,7 +350,9 @@ Cards are PNG images drawn in the board's own style, for posting on social media
   Sentinel-2 before and Vantor after. Each image is fetched afresh at card resolution over the same
   area, centred on the focus point or the scanned area; `AREA` sets its size. Same-day scenes are
   stitched, and the card always reads in date order.
-- **Options.** Three sizes (16:9, 1:1 and 4:5), an optional headline and the scanline effect.
+- **Options.** Three sizes (16:9, 1:1 and 4:5), an optional headline, and the look: `DARK BOARD`
+  as on screen (with the scanline effect if wanted) or `LIGHT PAPER`, dark text on a light page for
+  reports and print. The map itself is drawn as on the board either way.
   Each card comes with suggested post text, including the credits. `SAVE PNG`, `COPY IMAGE` and,
   where the browser offers it, `SHARE…` send it on.
 - **Credits and licences.** Every card credits its data along the bottom. Cards that include
@@ -613,8 +670,9 @@ USGS (worldwide coverage is complete from about magnitude 4.5). USGS data is pub
 
 The `LIVE CAMERAS` lamp under `GROUND` in the `TRACKABLE ASSETS` tab puts public cameras on the
 globe: traffic and road-weather cameras that their operators publish openly, with no key. The
-server gathers the camera lists (about 20 seconds the first time, then kept for 12 hours); the
-video and images play straight from each operator.
+server gathers the camera lists (about 20 seconds the very first time). After that the saved list
+is shown at once, and every 12 hours a fresh one is built in the background; the video and images
+play straight from each operator.
 
 | Source | Where | Cameras | What you see |
 | --- | --- | --- | --- |
@@ -844,10 +902,16 @@ feeds, and full-resolution NISAR products.
 ## Project layout
 
 ```
-server.py              Local server: static files plus /api (TLE cache, plan parser, FIRMS cache, download proxy)
+server.py              Local server: request checks, the /api routes and start-up
+access.py              Who may use the server: allowed host names, the session secret, work slots
+common.py              Paths, HTTPS context, HTTP helpers and the log, shared by the server's modules
+feeds.py               Orbital elements, acquisition plans, FIRMS, geostationary frame times, download links
+cachekeeper.py         Keeps .cache in bounds: expired plans, unused fire files, a size cap
 meteo.py               METEO model fields: GFS wind and temperature from AWS, with a small GRIB2 decoder
-ground.py              Live cameras: the camera lists of five open feeds, merged and kept for 12 hours
-intel.py               Intel: Telegram reader, post database, gazetteer, place extraction
+ground.py              Live cameras: the camera lists of five open feeds, merged, rebuilt every 12 hours
+intel.py               Intel: the monitor, post database and place extraction
+telegram.py            Intel: reads a channel's public web preview into posts
+gazetteer.py           Intel: the offline GeoNames gazetteer in SQLite
 ais.py                 AIS: the four ship feeds, merged ship state, tracks and coverage counts
 aisarchive.py          AIS recording areas: a week of positions on disk, queried by time
 adsb.py                ADS-B: polls adsb.fi (or adsb.lol) for the view and the military list; aircraft and trails
@@ -875,10 +939,17 @@ web/js/                Front end as plain ES modules (no bundler)
   ground.js              live camera layer, camera viewer and the Ground block
   camplayer.js           plays one camera: live stream (hls.js), clip or refreshing still
   sections.js            the collapsible sections of the Trackable Assets tab
+  schedule.js            one timer for all repeating work; skips it in a background tab
+  tether.js              draggable pop-up cards and the line from a moved card to its place
+  legend.js              the map key for whatever is switched on (METEO adds its own section)
+  guide.js               the field guide: numbered markers on the controls, the list and the shortcuts
+  keys.js                keyboard shortcuts, and Enter or Space on list rows
+  mobile.js              phone and narrow-tablet layout: the panel drawer and bottom bar
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)
-  cards.js               share cards: board capture, card drawing, before / after picks, dialog
+  cards.js               share cards: board capture, card layouts, before / after picks, dialog
+  cardkit.js             share-card drawing kit: the dark and light looks, text, panels, scale bar
   ships.js               Sentinel-1 ship detection, AIS comparison, detection layer and panel
   ccd.js                 NISAR coherent change detection: scene picks, coherence, overlay and panel
   jobs.js                the Active Processes bar
@@ -888,12 +959,15 @@ web/js/                Front end as plain ES modules (no bundler)
   annotations.js         notes, lines, arrows, outlines and ruler measurements
 web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, hls.js, fonts and their licences (no CDN at runtime)
 docs/screenshots/      Images used in this README
+tests/                 pytest suite: unit, server and browser tests (see Development)
+requirements-dev.txt   Tools for the tests: pytest, pyflakes, Playwright
+.github/workflows/     CI: lint and tests on every push
 ```
 
 Created at runtime and ignored by git:
 
 ```
-.cache/                Downloaded elements, plans, fire files, model fields, camera lists, release indexes, the gazetteer and the session secret (safe to delete)
+.cache/                Downloaded elements, plans, fire files, model fields, camera lists, release indexes, the gazetteer and the session secret (kept in bounds by cachekeeper.py; safe to delete)
 data/                  Intel channel list and stored posts; AIS coverage counts and recording archive
 .venv/                 Optional Python environment for the AIS and Intel features
 ```
@@ -907,7 +981,45 @@ Extending it:
 - **Change the channel groups.** Edit `CHANNEL_GROUPS` in `intel.py`. Choosing a group in the
   start-up prompt adds any of its channels that are missing.
 - **Extend the Intel gazetteer to another region.** Add its country codes to `GAZ_COUNTRIES` in
-  `intel.py`, raise `GAZ_VERSION`, and restart; the gazetteer rebuilds on next use.
+  `gazetteer.py`, raise `GAZ_VERSION`, and restart; the gazetteer rebuilds on next use.
+
+## Development
+
+The tests use pytest. The unit and server tests need nothing beyond the tools; the browser tests
+drive the board in headless Chromium with Playwright and need a network connection for map tiles
+and orbital elements.
+
+```sh
+python3 -m venv .venv-dev && . .venv-dev/bin/activate
+pip install -r requirements-dev.txt
+python -m playwright install chromium     # only for the browser tests
+python -m pyflakes *.py tests             # lint
+python -m pytest -m "not browser"         # unit and server tests, about 2 s
+python -m pytest -m browser               # the board in Chromium, about 30 s
+```
+
+- **Unit tests** (`tests/test_units.py`): host checks, the cache rules, the camera list served while
+  it rebuilds, Telegram page parsing, written coordinates, gazetteer names and footprint tests.
+- **Server tests** (`tests/test_server.py`): start a real server on a free port and check the
+  access rules (host names, session cookie, cross-site and origin checks), the status route, error
+  answers to malformed requests, and the work slots.
+- **Browser tests** (`tests/test_board.py`): the board starts with no page errors, the guide opens
+  on first run, the shortcuts and map key work, the phone layout opens its drawer, and share cards
+  render in both looks.
+
+Test servers use temporary folders (`CHEYENNE_CACHE` and `CHEYENNE_STATE`), so a test run never
+touches `.cache` or `data/`. GitHub Actions runs the lint and the unit and server tests on Python
+3.9 and 3.12, and the browser tests on 3.12, on every push and pull request.
+
+**Cache.** `cachekeeper.py` sweeps `.cache` at start-up and every six hours. It deletes acquisition
+plans 30 days after they end, FIRMS files not refreshed for three days, and half-written downloads,
+then the oldest re-downloadable files if they pass `--cache-max-mb`. The gazetteer and the session
+secret are left alone. `/api/status` reports the cache size.
+
+**Timers.** Repeating work in the browser goes through `web/js/schedule.js`, which skips it while
+the tab is in the background (except the Intel and earthquake alert checks) and catches up when the
+tab is shown again. Satellites are re-plotted as often as they move about a pixel: every 2 seconds
+on the whole globe, more often zoomed in or with the clock sped up.
 
 ## Credits and licences
 

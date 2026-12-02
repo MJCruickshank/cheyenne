@@ -1,6 +1,7 @@
 // Small heads-up-display pieces shared by every panel: link lamps, tooltip, boot log.
 
 import { $, h } from './util.js';
+import { anchor, mapPointAt } from './tether.js';
 
 const LAMPS = [
   ['orbit', 'ORBIT DATA'],
@@ -13,8 +14,9 @@ const LAMPS = [
   ['cams', 'CAMERAS'],
   ['quakes', 'QUAKES'],
 ];
-const WORDS = { ok: 'NOMINAL', busy: 'WORKING', warn: 'DEGRADED', down: 'NO LINK', '': 'STANDBY' };
-const RANK = { down: 4, warn: 3, busy: 2, ok: 1, '': 0 };
+const WORDS = { ok: 'NOMINAL', busy: 'WORKING', warn: 'DEGRADED', down: 'NO LINK', opt: 'NOT SET UP', '': 'STANDBY' };
+// 'opt' is an optional extra that has not been set up: worth knowing, but nothing is wrong.
+const RANK = { down: 4, warn: 3, busy: 2, ok: 1, opt: 0, '': 0 };
 const states = new Map();
 
 // The top bar shows one lamp for every link (the worst state wins); the list is in its drop-down.
@@ -32,11 +34,12 @@ function paintSummary() {
   lamp.className = `lamp-i ${worst}`.trim();
   ct.textContent = worst === 'down' ? `${count('down')} DOWN` : worst === 'warn' ? `${count('warn')} DEGRADED` : '';
   ct.className = `links-ct ${worst}`;
-  const up = all.filter((s) => s && s !== 'down').length;
-  btn.title = `Data links: ${up} up${count('down') ? `, ${count('down')} down` : ''}${count('warn') ? `, ${count('warn')} degraded` : ''}. Click for the list`;
+  const up = all.filter((s) => s && s !== 'down' && s !== 'opt').length;
+  btn.title = `Data links: ${up} up${count('down') ? `, ${count('down')} down` : ''}${count('warn') ? `, ${count('warn')} degraded` : ''}`
+    + `${count('opt') ? `, ${count('opt')} optional extra not set up` : ''}. Click for the list`;
 }
 
-/** state: '' (standby) | 'ok' | 'busy' | 'warn' | 'down' */
+/** state: '' (standby) | 'ok' | 'busy' | 'warn' | 'down' | 'opt' (optional, not set up) */
 export function setLamp(id, state, note) {
   const el = $(`#lamp-${id}`);
   if (!el) return;
@@ -69,10 +72,17 @@ export function closePicker() {
   el.classList.remove('wide');
 }
 
-export function placePicker(x, y) {
+/**
+ * Show the card near a screen point. `where` is the place it describes: [lon, lat], a function
+ * giving the current position, null for none, or left out for the map point under (x, y). A card
+ * the user has dragged away stays put while it shows the same place.
+ */
+export function placePicker(x, y, where) {
   const el = $('#picker');
+  const stay = anchor(el, where === undefined ? mapPointAt(x, y) : where);
   el.hidden = false;
   hideTip();
+  if (stay) return;
   const w = el.offsetWidth, ht = el.offsetHeight;
   el.style.left = `${Math.max(10, Math.min(window.innerWidth - w - 10, x + 12))}px`;
   el.style.top = `${Math.max(70, Math.min(window.innerHeight - ht - 120, y - 20))}px`;

@@ -3,6 +3,7 @@
 // Alerts run whenever the board is open, whether or not the overlay is shown.
 
 import { emit } from './state.js';
+import { every, stop } from './schedule.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setTarget } from './mission.js';
@@ -17,13 +18,13 @@ const ALERT_FEED = '4.5_day';
 const ALERT_POLL_MS = 60000;
 const ALERT_LOOKBACK_MS = 3 * 3600000;    // on opening the board, alert for unseen quakes this recent
 const CARD_MS = 90000;
-const AGE_COLOURS = [[1, '#ff453a'], [24, '#ff9f43'], [168, '#ffd27a'], [Infinity, '#b8a77a']];
+export const AGE_COLOURS = [[1, '#ff453a'], [24, '#ff9f43'], [168, '#ffd27a'], [Infinity, '#b8a77a']];
 const PAGER = { green: '#6fdc8c', yellow: '#ffd27a', orange: '#ff9f43', red: '#ff453a' };
 const PAGER_TEXT = {
   green: 'GREEN: LITTLE OR NO DAMAGE EXPECTED', yellow: 'YELLOW: LOCAL DAMAGE OR CASUALTIES POSSIBLE',
   orange: 'ORANGE: SIGNIFICANT DAMAGE OR CASUALTIES LIKELY', red: 'RED: EXTENSIVE DAMAGE OR CASUALTIES PROBABLE',
 };
-const NOT_QUAKE = '#c49cff';             // explosions, quarry blasts and other non-earthquake events
+export const NOT_QUAKE = '#c49cff';             // explosions, quarry blasts and other non-earthquake events
 
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
 const load = (k, d) => { try { const v = store && store.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -96,9 +97,9 @@ function draw() {
   const recent = quakes.list.filter((q) => now - q.t < 3600000);
   setData('cy-quakes-pulse', recent.map((q) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [q.lon, q.lat] }, properties: { m: q.m } })));
   clearInterval(pulseTimer);
-  if (recent.length && quakes.on) {
+  if (recent.length && quakes.on && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     pulseTimer = setInterval(() => {
-      if (!map.getLayer('cy-quakes-pulse')) return;
+      if (document.hidden || !map.getLayer('cy-quakes-pulse')) return;
       const phase = (Date.now() % 1800) / 1800;
       map.setPaintProperty('cy-quakes-pulse', 'circle-radius', ['+', ['*', ['get', 'm'], 2.4], 30 * phase]);
       map.setPaintProperty('cy-quakes-pulse', 'circle-stroke-opacity', 0.9 * (1 - phase));
@@ -138,7 +139,7 @@ export function setQuakes(patch) {
   const was = quakes.on;
   Object.assign(quakes, patch);
   setVisible(quakes.on);
-  clearInterval(refreshTimer);
+  stop(refreshTimer);
   if (!quakes.on) {
     request += 1; quakes.busy = false; quakes.list = [];
     clearInterval(pulseTimer);
@@ -146,7 +147,7 @@ export function setQuakes(patch) {
     render(); emit('quakes');
     return;
   }
-  refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, quakes.win === 'hour' || quakes.win === 'day' ? 60000 : 300000);
+  refreshTimer = every(quakes.win === 'hour' || quakes.win === 'day' ? 60000 : 300000, refresh);
   if (!was || 'win' in patch || 'min' in patch) refresh();
   render(); emit('quakes');
 }
@@ -209,7 +210,7 @@ export function openQuake(id, x, y, q = byId(id)) {
     h('div', { class: 'btnrow' },
       h('button', { class: 'primary', title: 'Search satellite imagery of the epicentre, for example to look for damage', onclick: () => { closePicker(); setTarget(pt); toast(`FOCUS DESIGNATED ${fmtPos(pt, 3)}`); } }, 'DESIGNATE FOCUS')),
   );
-  placePicker(x, y);
+  placePicker(x, y, pt);
 }
 
 /** Flies to a quake and opens its card (from a list row or an alert). */
@@ -360,7 +361,6 @@ function render() {
           h('span', { class: 'k' }, ''), h('div', { class: 'seg' },
             h('button', { class: quakes.sound ? 'on' : '', title: 'Play a sound with each alert', onclick: () => setAlerts({ sound: !quakes.sound }) }, 'SOUND'),
             h('button', { class: quakes.desk ? 'on' : '', title: 'Also show a desktop notification when the board is in the background', onclick: toggleDesktop }, 'DESKTOP'))),
-        h('div', { class: 'q-key' }, ...[['< 1 H', AGE_COLOURS[0][1]], ['< 1 D', AGE_COLOURS[1][1]], ['< 1 WK', AGE_COLOURS[2][1]], ['OLDER', AGE_COLOURS[3][1]]].map(([t, c]) => h('span', null, h('i', { style: { background: c } }), t))),
         statusLine(),
       ] : '',
       alertLine(),
@@ -380,6 +380,6 @@ export function initQuakes() {
   render();
   setLamp('quakes', quakes.th ? 'busy' : '', quakes.th ? 'checking' : 'alerts off');
   setTimeout(pollAlerts, 2500);
-  setInterval(pollAlerts, ALERT_POLL_MS);
-  setInterval(() => { if (quakes.on) { draw(); render(); } }, 60000);       // ages and colours move on
+  every(ALERT_POLL_MS, pollAlerts, { background: true });          // alerts must reach a background tab
+  every(60000, () => { draw(); render(); }, { when: () => quakes.on });       // ages and colours move on
 }

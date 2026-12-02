@@ -3,6 +3,7 @@
 // tab and raises an alert when a new located report arrives.
 
 import { emit, clock } from './state.js';
+import { every, stop } from './schedule.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setTarget } from './mission.js';
@@ -164,6 +165,15 @@ function rebuild() {
   }
   setData('cy-intel', points);
   setData('cy-intel-rings', rings);
+  emit('intel-map');
+}
+
+/** The categories drawn on the map now, with their icons, for the map key. */
+export function intelKey() {
+  if (!intel.on || markersHidden) return null;
+  const seen = new Set();
+  for (const s of sites.values()) seen.add(catOf(s.posts[0]));
+  return { cats: [...seen].filter((c) => CATS[c] && iconUrl[c]).map((c) => [CATS[c].label, iconUrl[c], CATS[c].color]), rings: sites.size > 0 };
 }
 
 let markersHidden = false;          // hidden from the Layers tab, while the monitor keeps running
@@ -206,7 +216,11 @@ function merge(res) {
   // Leave the lists alone when nothing changed, so an open menu or a half-read row is not disturbed.
   if (changed || had !== intel.posts.size) render(); else { renderHead(); renderBadge(); }
   const st = res.status;
-  setLamp('intel', st.extract === 'OK' ? (st.pending ? 'busy' : 'ok') : 'warn', st.extract === 'OK' ? `${intel.posts.size} posts in the last 24 h` : st.extract.toLowerCase());
+  // Without the Anthropic library or an API login, posts still arrive: only the optional placing is missing.
+  const unset = /^(ANTHROPIC LIBRARY NOT INSTALLED|NO API LOGIN)/.test(st.extract);
+  const loading = /^(NOT LOADED|LOADING|BUILDING)/.test(st.extract);
+  setLamp('intel', st.extract === 'OK' ? (st.pending ? 'busy' : 'ok') : unset ? 'opt' : loading ? 'busy' : 'warn',
+    st.extract === 'OK' ? `${intel.posts.size} posts in the last 24 h` : unset ? 'optional placing: not set up' : st.extract.toLowerCase());
 }
 
 async function poll() {
@@ -233,7 +247,7 @@ async function command(body) {
 
 function switchOff() {
   intel.on = false;
-  clearInterval(timer); timer = null;
+  stop(timer); timer = null;
   request += 1;
   pulses = [];
   setVisible(false);
@@ -252,8 +266,8 @@ export async function setIntel(on) {
     intel.loaded = false; intel.posts.clear(); intel.seq = 0;
     setVisible(true);
     merge(await getJSON('/api/intel?since=0'));
-    clearInterval(timer);
-    timer = setInterval(poll, POLL_MS);
+    stop(timer);
+    timer = every(POLL_MS, poll, { background: true });            // alerts arrive in a background tab too
     emit('intel');
   } catch (e) {
     toast(`INTEL: ${e.message}`.toUpperCase(), true, 5000);
@@ -408,25 +422,26 @@ function shareCard(p, place) {
   });
 }
 
-function show(nodes, x, y) {
+function show(nodes, x, y, where) {
   const el = $('#picker');
   el.classList.add('wide');
   el.replaceChildren(...nodes.flat(Infinity).filter(Boolean));
-  placePicker(x, y);
+  placePicker(x, y, where);
 }
 
 /** Open the card for one site: the report itself, or a list when several share the place. */
 export function openSite(key, x, y, postKey) {
   const s = sites.get(key);
   if (!s) return;
+  const at = [s.lon, s.lat];
   intel.unseen = 0; renderBadge();
   const list = () => show([
     h('div', { class: 'panel-head' }, h('span', null, `${s.posts.length} REPORTS  ${s.place.name}`), h('button', { class: 'x', onclick: closePicker }, 'X')),
     h('div', { class: 'i-place' }, placeLine(s.place), ' ', precisionTag(s.place)),
-    h('div', { class: 'panel-body' }, s.posts.slice(0, 60).map((p) => feedRow(p, () => show(postDetail(p, s.place, list), x, y)))),
-  ], x, y);
+    h('div', { class: 'panel-body' }, s.posts.slice(0, 60).map((p) => feedRow(p, () => show(postDetail(p, s.place, list), x, y, at)))),
+  ], x, y, at);
   const one = postKey ? s.posts.find((p) => p.k === postKey) : s.posts.length === 1 ? s.posts[0] : null;
-  if (one) show(postDetail(one, s.place, s.posts.length > 1 ? list : null), x, y); else list();
+  if (one) show(postDetail(one, s.place, s.posts.length > 1 ? list : null), x, y, at); else list();
 }
 
 /** Fly to a post and open its card. Unplaced posts open beside the panel. */
@@ -437,7 +452,7 @@ function focusPost(k) {
   const pl = mapped(p)[0];
   if (!pl) {
     const r = $('#roster').getBoundingClientRect();
-    return show(postDetail(p, null, null), r.right, r.top + 60);
+    return show(postDetail(p, null, null), r.right, r.top + 60, null);        // opened from the list: no place on the map
   }
   const key = `${pl.lat.toFixed(4)},${pl.lon.toFixed(4)}`;
   const zoom = Math.max(map.getZoom(), pl.prec === 'region' ? 5.5 : pl.prec === 'district' ? 7 : 8.5);
@@ -677,7 +692,7 @@ export async function initIntel() {
   $('#tab-intel').addEventListener('click', () => showTab('intel'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#pane-intel').hidden) { intel.unseen = 0; renderBadge(); } });
   render();
-  setInterval(() => { if (intel.on) { rebuild(); if (intel.view === 'feed') renderHead(); } }, 5 * 60000);   // age the markers
+  every(5 * 60000, () => { rebuild(); if (intel.view === 'feed') renderHead(); }, { when: () => intel.on });   // age the markers
   try {
     const res = await getJSON('/api/intel?peek=1&since=999999999');
     if (res.enabled) { await setIntel(true); showTab('intel'); }

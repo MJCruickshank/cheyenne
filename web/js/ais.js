@@ -2,6 +2,7 @@
 // and a map of where free AIS coverage actually exists.
 
 import { emit } from './state.js';
+import { every, stop } from './schedule.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setTarget } from './mission.js';
@@ -18,6 +19,9 @@ export const CATS = [
   ['CARGO', '#6fdc8c'], ['TANKER', '#ff6b6b'], ['PASSENGER', '#5ac8fa'], ['FISHING', '#ffb347'],
   ['MILITARY / LAW ENFORCEMENT', '#f4f4f4'], ['TUG / SERVICE', '#40e0d0'], ['LEISURE', '#c49cff'], ['OTHER / UNKNOWN', '#8a9ba8'],
 ];
+
+// Coverage colour by log10 of reports per hour in each cell.
+export const COV_STOPS = [[-1, '#123d38'], [0, '#1d6b62'], [1, '#2fa391'], [2, '#8ff5dd'], [3, '#ffd27a']];
 
 const NAV = {
   0: 'UNDER WAY (ENGINE)', 1: 'AT ANCHOR', 2: 'NOT UNDER COMMAND', 3: 'RESTRICTED MANOEUVRABILITY', 4: 'CONSTRAINED BY DRAUGHT',
@@ -104,6 +108,7 @@ function drawIcon(color, moving) {
 }
 
 const iconUrl = {};
+export const shipIcons = iconUrl;            // type icons, for the map key
 
 function addLayers() {
   CATS.forEach(([, color], k) => {
@@ -119,7 +124,7 @@ function addLayers() {
   const colour = ['match', ['get', 'k'], ...CATS.flatMap(([, c], k) => [k, c]), '#8a9ba8'];
   const fade = ['interpolate', ['linear'], ['get', 'a'], 0, 1, 20, 0.75, 60, 0.4];
 
-  const covColour = ['interpolate', ['linear'], ['log10', ['max', ['get', 'r'], 0.1]], -1, '#123d38', 0, '#1d6b62', 1, '#2fa391', 2, '#8ff5dd', 3, '#ffd27a'];
+  const covColour = ['interpolate', ['linear'], ['log10', ['max', ['get', 'r'], 0.1]], ...COV_STOPS.flat()];
   // Half-degree cells are too small to see on the whole globe, so wide views draw each cell as a dot.
   map.addSource('cy-ais-cov-pt', { type: 'geojson', data: empty });
   map.addLayer({ id: 'cy-ais-cov-pt', type: 'circle', source: 'cy-ais-cov-pt', maxzoom: 4, layout: { visibility: 'none' },
@@ -231,7 +236,7 @@ export function setAis(patch) {
   const was = ais.on, hadCov = ais.cov;
   Object.assign(ais, patch);
   applyVisibility();
-  clearInterval(refreshTimer); clearInterval(covTimer);
+  stop(refreshTimer); stop(covTimer); covTimer = null;
   if (!ais.on) {
     request += 1;
     clearShip();
@@ -241,8 +246,8 @@ export function setAis(patch) {
     emit('ais');
     return;
   }
-  refreshTimer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
-  if (ais.cov) covTimer = setInterval(() => { if (!document.hidden) loadCoverage(); }, COVERAGE_REFRESH_MS);
+  refreshTimer = every(REFRESH_MS, load);
+  if (ais.cov) covTimer = every(COVERAGE_REFRESH_MS, loadCoverage);
   if (!was || 'ships' in patch) load();
   if (ais.cov && (!was || !hadCov)) loadCoverage();
   render();
@@ -347,7 +352,7 @@ export async function openShip(mmsi, x, y) {
         map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 120, maxZoom: 12, duration: 1200 });
       } }, 'SHOW TRACK') : ''),
   );
-  placePicker(x, y);
+  placePicker(x, y, pt);
 }
 
 // ---------------------------------------------------------------- control block
@@ -477,7 +482,7 @@ function render() {
         h('span', { class: 'k' }, 'TYPES'),
         h('div', { class: 'i-cats' }, CATS.map(([label], k) => h('button', {
           class: ais.hidden.has(k) ? 'off' : '', title: `${label}. Click to ${ais.hidden.has(k) ? 'show' : 'hide'}.`,
-          onclick: () => { if (ais.hidden.has(k)) ais.hidden.delete(k); else ais.hidden.add(k); applyVisibility(); render(); },
+          onclick: () => { if (ais.hidden.has(k)) ais.hidden.delete(k); else ais.hidden.add(k); applyVisibility(); render(); emit('ais'); },
         }, h('img', { src: iconUrl[k], alt: label, style: { width: '16px', height: '16px' } }))))),
       statusLine(), recordingBlock())
       : rec && rec.areas.length ? h('div', { class: 'ov-body' }, h('div', { class: 'ov-note amber' }, `RECORDING AIS IN ${rec.areas.length} AREA${rec.areas.length > 1 ? 'S' : ''} (${rec.points.toLocaleString('en')} POINTS)`)) : '',
@@ -488,7 +493,7 @@ export function initAis() {
   addLayers();
   render();
   loadAreas();
-  setInterval(() => { if (ais.on || (rec && rec.areas.length)) loadAreas(); }, 60000);
+  every(60000, loadAreas, { when: () => ais.on || (rec && rec.areas.length), background: true });     // recording runs on the server
   document.addEventListener('ais-areas', loadAreas);
   map.on('moveend', () => {
     if (!ais.on || !ais.ships) return;

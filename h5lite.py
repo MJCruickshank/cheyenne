@@ -64,7 +64,6 @@ class Datatype:
 
 def parse_datatype(b):
     """Datatype message at the reader's position. Returns Datatype; leaves the reader after it."""
-    start = b.p
     cv = b.u(1)
     cls, ver = cv & 0x0F, cv >> 4
     bits = b.u(3)
@@ -324,7 +323,8 @@ class H5:
                 data, p, end = blocks.pop(0)
                 b = _Buf(data, p)
                 while b.p + 4 <= end:
-                    mtype, msize, _mflags = b.u(1), b.u(2), b.u(1)
+                    mtype, msize = b.u(1), b.u(2)
+                    b.u(1)                      # message flags: not needed
                     if creation:
                         b.skip(2)
                     body = b.raw(msize)
@@ -488,7 +488,8 @@ class H5:
 
     def _dataspace(self, body):
         b = _Buf(body)
-        ver, rank, flags = b.u(1), b.u(1), b.u(1)
+        ver, rank = b.u(1), b.u(1)
+        b.u(1)                                  # flags: not needed
         if ver == 1:
             b.skip(5)
         else:
