@@ -337,7 +337,7 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 .ais-src .src .nm { color: var(--ink); }
 .ais-src .src .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ais-src .src.off .st, .ais-src .src.bad .st { color: var(--ink-mute); }
-.ov-note.attrib { font-size: var(--fs-xs); text-transform: none; letter-spacing: 0.01em; color: var(--ink-mute); line-height: 1.35; }
+.ov-note.attrib, .note.attrib, #picker .i-note.attrib { font-size: var(--fs-xs); text-transform: none; letter-spacing: 0.01em; color: var(--ink-mute); line-height: 1.35; }
 #adsb-block .i-cats button { padding: 2px; }
 #adsb-block .ctl { grid-template-columns: 46px 1fr; }
 #adsb-block .ov-note.attrib a { color: var(--ink-dim); }
@@ -412,6 +412,11 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
 #picker .i-note:empty { display: none; }
 #picker .i-note.amber { color: var(--amber); }
 #picker details { padding: 0 10px 6px; }
+#picker .ship-hist { display: grid; gap: 3px; margin: 2px 0 4px; }
+#picker .ship-hist > div { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; font-size: var(--fs-s); color: var(--ink-hi); }
+#picker .ship-hist > div > span:last-child { color: var(--ink-dim); white-space: nowrap; }
+#picker .ship-hist > div > small { grid-column: 1 / -1; color: var(--ink-dim); font-size: var(--fs-xs); }
+#picker .seg.track-span { margin: 0 10px 8px; }
 #picker .i-orig {
   max-height: 150px; overflow-y: auto; padding: 6px 8px; margin: 2px 0 6px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35);
   color: var(--ink); font-size: var(--fs-m); line-height: 1.45; text-transform: none; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere;

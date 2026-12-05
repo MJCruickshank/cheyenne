@@ -60,13 +60,15 @@ class Board:
         return self._cookie
 
 
-@pytest.fixture(scope="session")
-def board(tmp_path_factory):
+def launch(tmp_path_factory, env_extra=None, args=("--allow-host", "board.test")):
+    """Start a server in a subprocess and wait for it. Returns (process, Board)."""
     port = free_port()
     cache = str(tmp_path_factory.mktemp("cache"))
     state = str(tmp_path_factory.mktemp("state"))
     env = dict(os.environ, CHEYENNE_CACHE=cache, CHEYENNE_STATE=state)
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), "--allow-host", "board.test"],
+    env.pop("AIS_LOGGER_URL", None)                      # a developer's own logger never leaks into a test
+    env.update(env_extra or {})
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), *args],
                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     b = Board(port, cache)
     deadline = time.time() + 30
@@ -80,9 +82,19 @@ def board(tmp_path_factory):
             proc.kill()
             raise RuntimeError("server did not start: %s" % proc.stderr.read().decode(errors="replace")[-2000:])
         time.sleep(0.3)
-    yield b
+    return proc, b
+
+
+def shut(proc):
     proc.terminate()
     try:
         proc.wait(10)
     except subprocess.TimeoutExpired:
         proc.kill()
+
+
+@pytest.fixture(scope="session")
+def board(tmp_path_factory):
+    proc, b = launch(tmp_path_factory)
+    yield b
+    shut(proc)

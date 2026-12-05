@@ -568,13 +568,59 @@ What to expect:
   areas, so ships can report false positions. Warships rarely broadcast AIS, and some ships switch
   it off or broadcast a false identity. A ship missing from the map proves nothing.
 - **No history.** The board only knows what it has heard since it was switched on, plus what its
-  recording areas have saved.
+  recording areas have saved, unless you connect an [AIS logger](#using-an-ais-logger).
 - **Terms.** None of the feeds offers an uptime guarantee, and aisstream and Pelyr do not allow
   browsers to connect directly, which is why the server merges the data. Open Waters and Pelyr are
   free for personal, non-commercial use only. Pelyr's terms forbid proxying its service to third
   parties and require its credit wherever the data is shown, so only run the board with your Pelyr
   key for yourself, not as a shared server. Fintraffic's data is CC BY 4.0 and Norway's is NLOD 2.0;
   the panel shows the credits each requires.
+
+### Using an AIS logger
+
+This is optional. Without it the board works as described above. An AIS logger is a separate,
+always-on service that records every report from the same free feeds and keeps weeks of
+history, on a small server of your own. It must answer the logger API (`/v1/at`, `/v1/ship`,
+`/v1/health`). Point the board at one with an environment variable:
+
+```sh
+export AIS_LOGGER_URL=http://127.0.0.1:8650
+```
+
+With it set:
+
+- **Dark-vessel comparison** uses the logger's history as well as this board's recordings, so a
+  Sentinel-1 pass can be compared with AIS anywhere the logger's feeds heard ships, without
+  recording the area first. The result names the logger's feeds (`LOGGER: AISSTREAM`) and shows
+  their credits, and they are saved in the GeoJSON and printed on share cards.
+- **Ship card.** Ships open even when this board no longer has them in memory. The track can be
+  fetched for `6 H`, `24 H`, `7 D` or `30 D`. The card also lists every name, call sign and IMO
+  number the ship has broadcast, and every destination it has reported.
+- **Ships in the past.** With the board clock set more than ten minutes back (`[`, or `CLOCK TO`
+  on a pass or report), the ship layer shows where ships were at that time, and its tag changes
+  from `LIVE` to `PAST`. Zoom in to about 120 square degrees or less. `L` returns to live ships.
+- **The AIS panel** lists `AIS LOGGER` with the feeds, and says how far back its history goes, or
+  why it cannot be reached.
+
+If the logger cannot be reached, the board uses its own data and says so, and tries the logger
+again after 30 seconds. While a logger is set, the board's own Pelyr subscription is limited to
+900,000 km², because Pelyr's free allowance is shared by every connection on the account.
+
+**Your data only.** The logger's data comes under the feeds' terms: Open Waters and Pelyr are for
+personal use, and Pelyr forbids passing its data on. So the board uses the logger only while it is
+bound to this machine. If it is started with `--host` set to anything other than localhost, the
+logger is switched off, unless you also add `--share-ais-logger`.
+
+**Reaching a logger on another machine.** Keep it on that machine's loopback interface and reach it
+through an SSH tunnel, run outside the board:
+
+```sh
+ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -L 8650:127.0.0.1:8650 user@your-server
+```
+
+To keep the tunnel up across sleep and restarts on macOS, run that command from a launchd agent
+with `KeepAlive` set and `ThrottleInterval` set to at least 60. If your server's firewall limits
+SSH connections, a tunnel retrying in a tight loop can get your address blocked.
 
 ## ADS-B: aircraft tracking
 
@@ -914,6 +960,7 @@ telegram.py            Intel: reads a channel's public web preview into posts
 gazetteer.py           Intel: the offline GeoNames gazetteer in SQLite
 ais.py                 AIS: the four ship feeds, merged ship state, tracks and coverage counts
 aisarchive.py          AIS recording areas: a week of positions on disk, queried by time
+aislog.py              Optional AIS logger client: AIS history merged into the board's own answers
 adsb.py                ADS-B: polls adsb.fi (or adsb.lol) for the view and the military list; aircraft and trails
 nisar.py               NISAR GSLC windows over Earthdata for coherent change detection
 h5lite.py              small read-only HDF5 reader that works over HTTP range requests

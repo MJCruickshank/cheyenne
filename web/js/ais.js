@@ -1,19 +1,30 @@
 // AIS: live ship positions merged from several free feeds by the local server (see ais.py),
-// and a map of where free AIS coverage actually exists.
+// and a map of where free AIS coverage actually exists. With an AIS logger configured on the server
+// (see aislog.py), ships also open from its history, and a board clock set back shows ships then.
 
-import { emit } from './state.js';
+import { emit, on, clock } from './state.js';
 import { every, stop } from './schedule.js';
 import { map, setData } from './globe.js';
 import { ANCHOR_OVERLAY, INK } from './basemap.js';
 import { setTarget } from './mission.js';
 import { setLamp, placePicker, closePicker } from './hud.js';
-import { $, h, getJSON, stamp, fmtPos, toast, clamp, wrapLon } from './util.js';
+import { $, h, getJSON, stamp, dmy, fmtPos, toast, clamp, wrapLon } from './util.js';
 import { drawPolygon, ringBox, ringAreaKm2 } from './draw.js';
 
 const REFRESH_MS = 10000;
 const COVERAGE_REFRESH_MS = 120000;
 const ICON_ZOOM = 6;                      // below this, ships are dots
 const GLOBAL_BELOW_ZOOM = 3;
+const PAST_AFTER_MS = 10 * 60000;         // with a logger, a board clock this far behind shows ships at that time
+const PAST_MAX_SQ_DEG = 120;              // the largest view the logger is asked about at once
+const TRACK_SPANS = [[6, '6 H'], [24, '24 H'], [168, '7 D'], [720, '30 D']];
+const CATEGORY = ['cargo', 'tanker', 'passenger', 'fishing', 'military', 'service', 'leisure', 'other'];
+const FEED_NAME = { aisstream: 'AISSTREAM', fintraffic: 'FINTRAFFIC', digitraffic: 'FINTRAFFIC', openwaters: 'OPEN WATERS', pelyr: 'PELYR', logger: 'AIS LOGGER' };
+// The credit each feed asks for, for ships whose details came from the logger's recordings.
+const FEED_CREDIT = {
+  aisstream: 'AIS data from aisstream.io', openwaters: 'Open Waters AIS (https://openwaters.io/ais/)',
+  pelyr: 'AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0', digitraffic: 'Source: Fintraffic / digitraffic.fi, license CC 4.0 BY',
+};
 
 export const CATS = [
   ['CARGO', '#6fdc8c'], ['TANKER', '#ff6b6b'], ['PASSENGER', '#5ac8fa'], ['FISHING', '#ffb347'],
@@ -83,9 +94,16 @@ function typeText(t) {
   return base ? base + (hz[d] || '') : `CODE ${t}`;
 }
 
-export const ais = { on: false, ships: true, cov: false, hidden: new Set(), moving: false, meta: null, busy: false, error: null, sel: null, covMeta: null };
+export const ais = { on: false, ships: true, cov: false, hidden: new Set(), moving: false, meta: null, busy: false, error: null, sel: null, covMeta: null,
+  past: null, pastNote: null, pastCredits: [], trackHours: null };     // past: the board time the ships are shown at, with a logger
 
-let refreshTimer = null, covTimer = null, moveTimer = null, request = 0, lastBox = null;
+let refreshTimer = null, covTimer = null, moveTimer = null, clockTimer = null, request = 0, lastBox = null, pastKey = null;
+
+/** True while the server has an AIS logger it can reach. */
+export function loggerOk() {
+  const l = ais.meta && ais.meta.logger;
+  return !!l && (l.state === 'ok' || l.state === 'idle');
+}
 
 // ---------------------------------------------------------------- icons and layers
 
@@ -195,6 +213,40 @@ function visibleArea() {
   return [wrapLon(w), clamp(b.getSouth(), -85, 85), wrapLon(e), clamp(b.getNorth(), -85, 85)].map((v) => +v.toFixed(3));
 }
 
+/** The board time to show ships at, or null for live: only with a logger, and the clock well behind. */
+function pastTime() {
+  if (clock.live || !loggerOk()) return null;
+  const t = clock.now();
+  return Date.now() - t > PAST_AFTER_MS ? Math.round(t / 1000) * 1000 : null;
+}
+
+const shipFeature = (s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+  properties: { m: s.mmsi, n: s.name || '', k: Math.max(0, CATEGORY.indexOf(s.category)), h: s.cog || 0, s: s.sog || 0,
+    mv: (s.sog || 0) >= 0.8, a: Math.round((s.dt || 0) / 60), p: 1 } });
+
+/** Ships in view at board time t, from this board's records and the logger's. */
+async function loadPast(t, mine) {
+  const [w, s, e, n] = visibleArea();
+  const width = e > w ? e - w : e - w + 360;
+  const key = `${Math.round(t / 30000)}|${w},${s},${e},${n}`;
+  if (key === pastKey) return;
+  if (width * (n - s) > PAST_MAX_SQ_DEG) {
+    pastKey = key;
+    ais.pastNote = 'ZOOM IN TO SEE SHIPS AT THE BOARD TIME';
+    ais.pastCredits = [];
+    setData('cy-ais', []);
+    return;
+  }
+  const res = await getJSON(`/api/ais/at?t=${t}&bbox=${[w, s, e, n].join(',')}&win=1800`);
+  if (mine !== request || !ais.on) return;
+  pastKey = key;
+  ais.pastCredits = res.attribution || [];
+  ais.pastNote = res.loggerError ? `AIS LOGGER: ${res.loggerError}`
+    : res.loggerFrom ? `THIS IS BEFORE THE AIS LOGGER'S RECORDS, WHICH START ${stamp(res.loggerFrom)}`
+      : `${res.ships.length.toLocaleString('en-US')} SHIP${res.ships.length === 1 ? '' : 'S'} IN VIEW, EACH WHERE IT REPORTED OR WAS ESTIMATED TO BE`;
+  setData('cy-ais', res.ships.map(shipFeature));
+}
+
 async function load() {
   if (!ais.on) return;
   const mine = ++request;
@@ -204,7 +256,14 @@ async function load() {
     const meta = await getJSON(`/api/ais?meta=1&${q}`);
     if (mine !== request || !ais.on) return;
     ais.meta = meta; ais.error = null;
-    if (ais.ships) map.getSource('cy-ais').setData(`/api/ais?${q}`);
+    const t = pastTime(), was = ais.past;
+    ais.past = t;
+    if (t === null) { ais.pastNote = null; ais.pastCredits = []; pastKey = null; }
+    if (ais.ships) {
+      if (t !== null) await loadPast(t, mine);
+      else setData('cy-ais', `/api/ais?${q}`);
+    }
+    if ((was === null) !== (t === null)) emit('ais');
     lastBox = box;
   } catch (e) {
     if (mine !== request) return;
@@ -239,6 +298,7 @@ export function setAis(patch) {
   stop(refreshTimer); stop(covTimer); covTimer = null;
   if (!ais.on) {
     request += 1;
+    ais.past = null; pastKey = null;
     clearShip();
     if (was) fetch('/api/ais', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"stop"}' }).catch(() => {});
     setLamp('ais', '');
@@ -269,7 +329,8 @@ export function describeShip(f) {
   const p = f.properties;
   return {
     title: p.n || `MMSI ${p.m}`,
-    sub: `${CATS[p.k][0]}  ${p.mv ? `${p.s.toFixed(1)} KN` : 'STATIONARY'}  ${p.a ? `${p.a} MIN AGO` : 'NOW'}`,
+    sub: `${CATS[p.k][0]}  ${p.mv ? `${p.s.toFixed(1)} KN` : 'STATIONARY'}  `
+      + (p.p ? (p.a ? `REPORT ${p.a} MIN FROM BOARD TIME` : 'AT BOARD TIME') : (p.a ? `${p.a} MIN AGO` : 'NOW')),
   };
 }
 
@@ -280,7 +341,7 @@ export function clearShip() {
 }
 
 const knots = (v) => (v === null || v === undefined ? 'N/A' : `${v.toFixed(1)} KN`);
-const ago = (sec) => (sec < 90 ? `${sec} S AGO` : sec < 5400 ? `${Math.round(sec / 60)} MIN AGO` : `${(sec / 3600).toFixed(1)} H AGO`);
+const ago = (sec) => (sec < 90 ? `${sec} S AGO` : sec < 5400 ? `${Math.round(sec / 60)} MIN AGO` : sec < 172800 ? `${(sec / 3600).toFixed(1)} H AGO` : `${(sec / 86400).toFixed(1)} DAYS AGO`);
 
 function etaText(eta) {
   if (!eta || !eta.Month || !eta.Day) return null;
@@ -290,10 +351,38 @@ function etaText(eta) {
   return `${String(eta.Day).padStart(2, '0')} ${mon}${hm}`;
 }
 
-export async function openShip(mmsi, x, y) {
+const spanText = (h) => (h >= 48 ? `${(h / 24).toFixed(1)} DAYS` : `${h.toFixed(1)} H`);
+
+/** Feed names from "feed" or "feed/via" source keys, for HEARD VIA. */
+function heardVia(sources) {
+  return (sources || []).map((x) => {
+    const [src, via] = x.source.split('/');
+    const name = FEED_NAME[src] || src.toUpperCase();
+    return `${name}${via ? ` (${via.startsWith('station:') ? 'VOLUNTEER STATION' : (FEED_NAME[via] || via.toUpperCase())})` : ''}`;
+  }).filter((v, i, a) => a.indexOf(v) === i).join(', ') || null;
+}
+
+/** Every name, call sign, IMO and type the ship has broadcast, and its voyages, from the logger. */
+function history(s) {
+  const when = (a) => `${dmy(a.first)}${dmy(a.last) !== dmy(a.first) ? ` TO ${dmy(a.last)}` : ''}`;
+  const ids = s.identities || [], voyages = s.voyages || [];
+  return [
+    ids.length > 1 ? h('details', null, h('summary', null, `${ids.length} IDENTITIES BROADCAST`),
+      h('div', { class: 'ship-hist' }, ids.map((a) => h('div', null,
+        h('span', null, a.name || 'NO NAME'), h('span', null, when(a)),
+        h('small', null, [a.call ? `CALL ${a.call}` : null, a.imo ? `IMO ${a.imo}` : null, a.type ? typeText(a.type) : null,
+          a.reports ? `${a.reports} REPORT${a.reports === 1 ? '' : 'S'}` : null].filter(Boolean).join('  ·  ')))))) : null,
+    voyages.length ? h('details', null, h('summary', null, `${voyages.length} VOYAGE${voyages.length === 1 ? '' : 'S'} REPORTED`),
+      h('div', { class: 'ship-hist' }, voyages.map((v) => h('div', null,
+        h('span', null, v.dest || 'NO DESTINATION'), h('span', null, when(v)),
+        h('small', null, [etaText(v.eta) ? `ETA ${etaText(v.eta)}` : null, v.draught ? `DRAUGHT ${v.draught} M` : null].filter(Boolean).join('  ·  ')))))) : null,
+  ];
+}
+
+export async function openShip(mmsi, x, y, span = ais.trackHours) {
   let s;
   try {
-    s = await getJSON(`/api/ais/ship?mmsi=${mmsi}`);
+    s = await getJSON(`/api/ais/ship?mmsi=${mmsi}${span ? `&hours=${span}` : ''}`);
   } catch (e) {
     toast(`SHIP: ${e.message}`.toUpperCase(), true);
     return;
@@ -333,17 +422,19 @@ export async function openShip(mmsi, x, y) {
         fact('TRANSPONDER', s.cls === 'A' ? 'CLASS A (COMMERCIAL)' : s.cls === 'B' ? 'CLASS B (SMALL CRAFT)' : null),
         fact('POSITION', fmtPos(pt, 4)),
         fact('LAST REPORT', `${stamp(s.t)}  ${ago(s.age)}`),
-        fact('HEARD VIA', (s.sources || []).map((x) => {
-          const [src, via] = x.source.split('/');
-          const name = { aisstream: 'AISSTREAM', fintraffic: 'FINTRAFFIC', openwaters: 'OPEN WATERS', pelyr: 'PELYR' }[src] || src.toUpperCase();
-          return `${name}${via ? ` (${via.startsWith('station:') ? 'VOLUNTEER STATION' : via.toUpperCase()})` : ''}`;
-        }).filter((v, i, a) => a.indexOf(v) === i).join(', ') || null),
-        fact('TRACK', tr.length > 1 ? `${tr.length} POINTS OVER ${hours.toFixed(1)} H (RECORDED BY THIS BOARD)` : 'NONE RECORDED YET')),
+        fact('HEARD VIA', heardVia(s.sources)),
+        fact('TRACK', tr.length > 1 ? `${tr.length} POINTS OVER ${spanText(hours)} (${s.trackSource === 'logger' ? 'FROM THE AIS LOGGER' : 'RECORDED BY THIS BOARD'})` : 'NONE RECORDED YET')),
+      loggerOk() ? h('div', { class: 'seg track-span', title: 'How far back to fetch the track from the AIS logger' },
+        TRACK_SPANS.map(([v, label]) => h('button', { class: (span || 6) === v ? 'on' : '',
+          onclick: () => { ais.trackHours = v; openShip(mmsi, x, y, v); } }, label))) : null,
+      history(s),
       h('div', { class: 'links', style: { padding: '0 10px 8px' } },
         h('a', { href: `https://www.marinetraffic.com/en/ais/details/ships/mmsi:${s.mmsi}`, target: '_blank', rel: 'noopener noreferrer' }, 'MARINETRAFFIC'),
         h('a', { href: `https://www.vesselfinder.com/vessels/details/${s.mmsi}`, target: '_blank', rel: 'noopener noreferrer' }, 'VESSELFINDER'),
         s.imo ? h('a', { href: `https://www.equasis.org/`, target: '_blank', rel: 'noopener noreferrer', title: `Search IMO ${s.imo} (free account)` }, 'EQUASIS') : ''),
-      h('div', { class: 'i-note' }, 'POSITION AND IDENTITY ARE SELF-REPORTED BY THE SHIP. GPS JAMMING AND SPOOFING ARE COMMON IN CONFLICT AREAS.')),
+      h('div', { class: 'i-note' }, 'POSITION AND IDENTITY ARE SELF-REPORTED BY THE SHIP. GPS JAMMING AND SPOOFING ARE COMMON IN CONFLICT AREAS.'),
+      s.loggerError ? h('div', { class: 'i-note amber' }, `AIS LOGGER NOT USED: ${s.loggerError}`) : null,
+      loggerCredits(s.sources)),
     h('div', { class: 'btnrow' },
       h('button', { class: 'primary', title: 'Search imagery of this position with the selected fleet', onclick: () => { closePicker(); setTarget(pt); toast(`FOCUS DESIGNATED ${fmtPos(pt, 3)}`); } }, 'DESIGNATE FOCUS'),
       tr.length > 1 ? h('button', { title: 'Fit the recorded track in view', onclick: () => {
@@ -355,10 +446,30 @@ export async function openShip(mmsi, x, y) {
   placePicker(x, y, pt);
 }
 
+/** The credits of the feeds the logger heard this ship through. */
+function loggerCredits(sources) {
+  const credits = [...new Set((sources || []).filter((x) => x.source.startsWith('logger/'))
+    .map((x) => FEED_CREDIT[x.source.split('/')[1]]).filter(Boolean))];
+  return credits.length ? h('div', { class: 'i-note attrib' }, `AIS HISTORY: ${credits.join(' · ')}`) : null;
+}
+
 // ---------------------------------------------------------------- control block
 
 function seg(options, onPick) {
   return h('div', { class: 'seg' }, options.map(([on, label, title, fn]) => h('button', { class: on ? 'on' : '', title, onclick: fn || (() => onPick(label)) }, label)));
+}
+
+/** The AIS logger's line in the feed list: only when the server has one configured. */
+function loggerRow(l) {
+  const [state, detail, title] = {
+    ok: ['ok', `HISTORY FROM ${dmy(l.oldest || l.since)}`, `AIS logger: recording since ${l.since ? stamp(l.since) : '?'}, `
+      + `holding reports from ${l.oldest ? stamp(l.oldest) : '?'}. Feeds receiving: ${(l.feeds || []).join(', ') || 'none'}.`],
+    idle: ['wait', 'NO FEED RECEIVING', 'The AIS logger answers, but none of its feeds is receiving now. Its history is still available.'],
+    down: ['bad', l.error || 'UNREACHABLE', `${l.error || 'The AIS logger cannot be reached'}. Check the SSH tunnel. The board's own feeds and recordings are used meanwhile.`],
+    off: ['off', 'NOT USED', l.error || 'The AIS logger is switched off.'],
+    checking: ['wait', 'CHECKING…', 'Asking the AIS logger how it is.'],
+  }[l.state] || ['wait', String(l.state || '').toUpperCase(), ''];
+  return h('div', { class: `src ${state}`, title }, h('i'), h('span', { class: 'nm' }, 'AIS LOGGER'), h('span', { class: 'st' }, detail));
 }
 
 function statusLine() {
@@ -369,15 +480,20 @@ function statusLine() {
   const lines = [];
   if (m.error) lines.push(h('div', { class: 'ov-note red' }, m.error));
   else if (m.status !== 'RECEIVING') lines.push(h('div', { class: 'ov-note amber' }, 'CONNECTING…'));
-  else lines.push(h('div', { class: 'ov-note' }, `${m.inView !== null ? `${n(m.inView)} IN VIEW  ` : ''}${n(m.ships)} TRACKED  ${m.rate} MSG/S`));
+  else lines.push(h('div', { class: 'ov-note' }, `${ais.past ? 'NOW: ' : ''}${m.inView !== null ? `${n(m.inView)} IN VIEW  ` : ''}${n(m.ships)} TRACKED  ${m.rate} MSG/S`));
   lines.push(h('div', { class: 'ais-src' }, (m.sources || []).map((s) => {
     const state = s.status === 'RECEIVING' ? 'ok' : s.status === 'STOPPED' ? 'off' : s.error ? 'bad' : 'wait';
     const detail = s.error || (s.status === 'RECEIVING' ? `${s.rate}/S${s.view ? ' (VIEW)' : ''}` : s.status);
     return h('div', { class: `src ${state}`, title: [s.error, s.note].filter(Boolean).join('. ') || s.status },
       h('i'), h('span', { class: 'nm' }, s.label), h('span', { class: 'st' }, detail));
-  })));
+  }), m.logger ? loggerRow(m.logger) : null));
   if (m.attribution && m.attribution.length) lines.push(h('div', { class: 'ov-note attrib' }, m.attribution.join(' · ')));
-  if (ais.ships && m.status === 'RECEIVING' && m.since && Date.now() / 1000 - m.since < 600) {
+  if (ais.past) {
+    lines.push(h('div', { class: 'ov-note amber' }, `SHIPS AT ${stamp(ais.past)} (THE BOARD CLOCK), FROM THIS BOARD AND THE AIS LOGGER. `
+      + `${ais.pastNote || 'LOADING…'}. SET THE CLOCK TO LIVE (L) FOR SHIPS NOW.`));
+    if (ais.pastCredits.length) lines.push(h('div', { class: 'ov-note attrib' }, `AIS HISTORY: ${ais.pastCredits.join(' · ')}`));
+  }
+  if (ais.ships && !ais.past && m.status === 'RECEIVING' && m.since && Date.now() / 1000 - m.since < 600) {
     lines.push(h('div', { class: 'ov-note' }, 'MOVING SHIPS APPEAR WITHIN SECONDS; MOORED ONES WITHIN A FEW MINUTES.'));
   }
   if (ais.cov) {
@@ -473,7 +589,7 @@ function render() {
     h('button', { class: 'lampbtn' + (ais.on ? ' lit' : ''), 'aria-pressed': String(ais.on), title: ais.on ? 'Hide ships' : 'Show ships',
       onclick: (e) => { e.stopPropagation(); setAis({ on: !ais.on }); } }),
     h('span', { class: 'nm' }, 'AIS SHIPPING'),
-    h('span', { class: 'tag' }, 'LIVE')),
+    h('span', { class: 'tag', title: ais.past ? `Ships at the board clock's time, from the AIS logger` : 'Ships now' }, ais.past ? 'PAST' : 'LIVE')),
     ais.on ? h('div', { class: 'ov-body' },
       h('div', { class: 'ctl' },
         h('span', { class: 'k' }, 'SHOW'),
@@ -495,12 +611,18 @@ export function initAis() {
   loadAreas();
   every(60000, loadAreas, { when: () => ais.on || (rec && rec.areas.length), background: true });     // recording runs on the server
   document.addEventListener('ais-areas', loadAreas);
+  // With a logger, moving the board clock well into the past shows ships at that time.
+  on('clock', () => {
+    if (!ais.on || (!loggerOk() && ais.past === null)) return;
+    clearTimeout(clockTimer);
+    clockTimer = setTimeout(load, 300);
+  });
   map.on('moveend', () => {
     if (!ais.on || !ais.ships) return;
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => {
       const box = viewBox();
-      if (JSON.stringify(box) !== JSON.stringify(lastBox) || box === null) load();
+      if (ais.past !== null || JSON.stringify(box) !== JSON.stringify(lastBox) || box === null) load();
       else getJSON(`/api/ais?meta=1&view=${visibleArea().join(',')}`).catch(() => {});     // let view-following feeds move
     }, 400);
   });

@@ -17,6 +17,9 @@ data/ais-coverage.json. The WebSocket sources need the `websockets` package.
 While a recording area is defined (see aisarchive.py) the sources keep running with no browser
 open, and positions inside the areas are archived for a week, so that satellite images can be
 compared with AIS from the moment they were taken (`at`).
+
+An AIS logger (aislog.py, optional) adds what this board did not hear itself: answers about the
+past are the board's own merged with the logger's, and ships no longer in memory open from it.
 """
 
 import array
@@ -32,6 +35,7 @@ import urllib.parse
 import urllib.request
 
 import aisarchive
+import aislog
 
 AGENT = "Cheyenne/1.0 (open-source earth-observation tracking board)"
 CLIENT_TTL = 120                 # stop this long after the last browser request
@@ -178,7 +182,8 @@ def _connect(url, **kw):
         from websockets.sync.client import connect
     except ImportError:
         raise _Final("WEBSOCKETS LIBRARY NOT INSTALLED (SEE README)")
-    return connect(url, open_timeout=20, close_timeout=3, max_size=2 ** 22, **kw)
+    # aisstream.io can take 30 to 40 seconds to answer the opening handshake.
+    return connect(url, open_timeout=90, close_timeout=3, max_size=2 ** 22, **kw)
 
 
 def _close_code(e):
@@ -338,6 +343,7 @@ class Pelyr(_ViewSource):
     id, label = "pelyr", "PELYR"
     URL = "wss://stream.pelyr.com/v1/stream"
     FREE_KM2 = 3_500_000
+    LOGGER_KM2 = 900_000         # the free plan's area is per account, and an AIS logger uses most of it
     FINAL_CODES = {4002, 4010, 4011}
 
     def __init__(self, store):
@@ -374,12 +380,14 @@ class Pelyr(_ViewSource):
         while self.store.active():
             view = self.store.view
             if view and time.time() - sent_at > 6:
-                boxes, trimmed = capped_box(view, max_km2=self.FREE_KM2)
+                shared = self.store.logger is not None and self.store.logger.usable
+                boxes, trimmed = capped_box(view, max_km2=self.LOGGER_KM2 if shared else self.FREE_KM2)
                 if boxes != sent:
                     ws.send(json.dumps({"type": "subscribe", "id": "view", "fields": "full", "msg_types": [1, 2, 3, 18, 19],
                                         "bbox": [{"west": w, "south": s, "east": e, "north": n} for w, s, e, n in boxes]}))
                     sent, sent_at = boxes, time.time()
-                    self.note = "CENTRE OF VIEW ONLY: ZOOM IN FOR ALL OF IT" if trimmed else "FOLLOWING THE VIEW"
+                    self.note = ("CENTRE OF VIEW ONLY: ZOOM IN FOR ALL OF IT" + (" (AREA SHARED WITH THE AIS LOGGER)" if shared else "")
+                                 if trimmed else "FOLLOWING THE VIEW")
             try:
                 raw = ws.recv(timeout=2)
             except TimeoutError:
@@ -430,8 +438,9 @@ class Pelyr(_ViewSource):
 # --------------------------------------------------------------------------- the store
 
 class AIS:
-    def __init__(self, root, log, ssl_context=None):
+    def __init__(self, root, log, ssl_context=None, logger=None):
         self.log, self.ssl_context = log, ssl_context
+        self.logger = logger         # aislog.Logger, or None when no AIS logger is configured
         self.cov_path = os.path.join(root, "data", "ais-coverage.json")
         os.makedirs(os.path.dirname(self.cov_path), exist_ok=True)
         self.lock = threading.Lock()
@@ -647,6 +656,7 @@ class AIS:
             "inView": sum(1 for s in live if _in_box(s, box)) if box else None,
             "since": self.receiving_since, "coverageHours": round(self.cov_seconds / 3600, 2),
             "showMinutes": SHOW_FOR // 60, "sources": sources, "attribution": attribution,
+            **({"logger": self.logger.status()} if self.logger else {}),
         }
 
     def geojson(self, box=None, view=None):
@@ -670,7 +680,32 @@ class AIS:
                                  max(0, now - s["t"]) // 60))
         return ('{"type":"FeatureCollection","features":[' + ",".join(parts) + "]}").encode()
 
-    def ship(self, mmsi):
+    def ship(self, mmsi, hours=None):
+        """
+        A ship's details and track. With an AIS logger, merged with the logger's answer (over the
+        last `hours`, default 6), so a ship this board no longer has in memory still opens.
+        """
+        logger = self.logger if self.logger and self.logger.usable else None
+        local = None
+        try:
+            local = self._ship_here(mmsi)
+        except KeyError:
+            if not logger:
+                raise
+        if not logger:
+            return local
+        try:
+            remote = logger.ship(mmsi, hours)
+        except aislog.LoggerError as e:
+            if local is None:
+                raise KeyError("ship not heard from recently, and %s" % str(e).lower())
+            return dict(local, trackSource="board", loggerError=str(e))
+        out = aislog.merge_ship(local, remote)
+        if out is None:
+            raise KeyError("ship not heard from recently or by the AIS logger")
+        return out
+
+    def _ship_here(self, mmsi):
         self.touch()
         now = time.time()
         with self.lock:
@@ -754,8 +789,14 @@ class AIS:
                     if heard >= aisarchive.COVER_SHIPS:
                         live = True
                         break
-        return {"t": round(t * 1000), "ships": out, "areas": areas, "recorded": recorded, "live": live, "areaShips": area_ships,
-                "heard": sum(1 for o in out if o["dt"] <= 900), "window": win}
+        local = {"t": round(t * 1000), "ships": out, "areas": areas, "recorded": recorded, "live": live, "areaShips": area_ships,
+                 "heard": sum(1 for o in out if o["dt"] <= 900), "window": win}
+        if not (self.logger and self.logger.usable):
+            return local
+        try:
+            return aislog.merge_at(local, self.logger.at(t, box, win))
+        except aislog.LoggerError as e:
+            return dict(local, loggerError=str(e))
 
     def areas(self):
         return self.archive.summary()

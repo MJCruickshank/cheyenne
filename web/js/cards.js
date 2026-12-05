@@ -268,6 +268,9 @@ function boardCredits(shot, lead = []) {
     const what = ais.on ? 'SHIPS: AIS' : 'AIS: RECORDED BY CHEYENNE';
     parts.push(`${what}${feeds.length ? ` VIA ${feeds.join(', ')}` : ''}${m.attribution && m.attribution.length ? ` (${m.attribution.join('; ')})` : ''}`.toUpperCase());
   }
+  // Ships from an AIS logger carry the credits of the feeds it recorded them from.
+  const logged = [...(ais.on && ais.past ? ais.pastCredits : []), ...(shot.detections && shot.detections.aisLogger ? shot.detections.aisCredits : [])];
+  if (logged.length) parts.push(`AIS HISTORY: ${[...new Set(logged)].join('; ')}`.toUpperCase());
   // Scene sources are already credited above; the rest are the basemap and overlays.
   const base = shot.credits.filter((c) => !/PLANETARY COMPUTER|VANTOR|PLANET LABS|ASF DAAC|NASA\/JPL/i.test(c));
   if (base.length) parts.push(`MAP: ${base.join(', ')}`);

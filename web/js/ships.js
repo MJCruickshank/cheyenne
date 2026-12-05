@@ -665,19 +665,31 @@ async function recordHere(box, rerender) {
   } catch (err) { toast(`COULD NOT START RECORDING: ${err.message}`.toUpperCase(), true, 5000); }
 }
 
+/** What the AIS logger added to the comparison, or why it could not: only when one is configured. */
+function loggerNotes(a) {
+  if (!a) return null;
+  return [
+    a.loggerError ? h('div', { class: 'note warn', style: { padding: '2px 0 6px' } }, `AIS LOGGER NOT USED: ${a.loggerError}`.toUpperCase()) : null,
+    a.loggerFrom ? h('div', { class: 'note', style: { padding: '2px 0 6px' } }, `THE PASS IS BEFORE THE AIS LOGGER'S RECORDS, WHICH START ${stamp(a.loggerFrom)}.`) : null,
+    a.attribution && a.attribution.length ? h('div', { class: 'note attrib', style: { padding: '2px 0 6px' } }, `AIS CREDITS: ${a.attribution.join(' · ')}`) : null,
+  ];
+}
+
 function aisLine(r, rerender) {
   if (r.aisErr) return h('div', { class: 'note err', style: { padding: '6px 0' } }, `AIS UNAVAILABLE: ${r.aisErr}`.toUpperCase());
   const a = r.ais;
   if (r.aisOk) {
-    return h('div', { class: 'note', style: { padding: '6px 0' } },
+    return [h('div', { class: 'note', style: { padding: '6px 0' } },
       `AIS ${a.recorded ? `RECORDED HERE AT THE PASS (${a.areas.join(', ')})` : 'FROM THIS BOARD\'S LIVE FEED AT THE PASS'}: `
-      + `${a.ships.length} SHIP${a.ships.length === 1 ? '' : 'S'} IN THE AREA, ${a.heard} REPORTING WITHIN 15 MIN OF ${stamp(r.t).slice(-6)}.`);
+      + `${a.ships.length} SHIP${a.ships.length === 1 ? '' : 'S'} IN THE AREA, ${a.heard} REPORTING WITHIN 15 MIN OF ${stamp(r.t).slice(-6)}.`),
+    loggerNotes(a)];
   }
   const why = a && a.areas.length
     ? `AIS WAS BEING RECORDED HERE (${a.areas.join(', ')}), BUT ONLY ${a.areaShips} SHIP${a.areaShips === 1 ? '' : 'S'} REPORTED IN THE AREA AROUND ${stamp(r.t)}: THE RUNNING FEEDS PROBABLY DO NOT COVER IT (AISSTREAM, WITH A KEY, IS THE ONLY WORLDWIDE FEED). `
     : `NO AIS WAS RECORDED HERE AT ${stamp(r.t)}. FREE AIS FEEDS ARE LIVE ONLY: RECORD THIS AREA, AND COMPARE THE NEXT PASSES (LISTED UNDER TASKING). `;
   return [
     h('div', { class: 'note warn', style: { padding: '6px 0' } }, `${why}DARK VESSELS CANNOT BE PICKED OUT IN THIS PASS.`),
+    loggerNotes(a),
     a && a.areas.length ? null : h('div', { class: 'btnrow' }, h('button', { class: 'wide', title: 'Keep receiving AIS here and archive it for a week', onclick: () => recordHere(r.box, rerender) }, 'RECORD AIS HERE')),
   ];
 }
@@ -701,7 +713,8 @@ function focusTarget(t) {
 }
 
 function saveGeoJSON(r) {
-  const fc = { type: 'FeatureCollection', properties: { scene: r.rec.id, time: new Date(r.t).toISOString(), sensitivity: r.sens, aisCompared: r.aisOk, earlierPasses: r.earlier },
+  const fc = { type: 'FeatureCollection', properties: { scene: r.rec.id, time: new Date(r.t).toISOString(), sensitivity: r.sens, aisCompared: r.aisOk, earlierPasses: r.earlier,
+    ...(r.ais && r.ais.attribution && r.ais.attribution.length ? { aisCredits: r.ais.attribution } : {}) },
     features: [
       ...r.targets.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [+t.lon.toFixed(6), +t.lat.toFixed(6)] },
         properties: { id: t.id, class: CLS[t.cls].label, length_m: t.len, width_m: t.wid, pixels: t.px, db_above_sea: +t.peak.toFixed(1),
@@ -776,5 +789,6 @@ export function detectionSummary(bounds) {
   return {
     rec: r.rec, t: r.t, total: ts.length, dark: n('dark'), match: n('match'), fixed: n('fixed'), noais: n('noais'), shore: n('shore'),
     aisOnly: r.aisOnly.filter((s) => inside(s.lon, s.lat)).length, aisOk: r.aisOk,
+    aisLogger: !!(r.ais && r.ais.logger), aisCredits: (r.ais && r.ais.attribution) || [],
   };
 }

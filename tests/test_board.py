@@ -149,3 +149,36 @@ def test_the_key_can_be_removed_and_brought_back(browser, board):
     assert page.is_visible("#legend")
     assert errors == []
     context.close()
+
+
+def test_with_an_ais_logger_ships_show_at_the_board_time_and_open_with_their_history(browser, tmp_path_factory):
+    import threading
+    from http.server import ThreadingHTTPServer
+    from conftest import launch, shut
+    from test_logger import SHIP, Stub
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    proc, board = launch(tmp_path_factory, {"AIS_LOGGER_URL": "http://127.0.0.1:%d" % httpd.server_address[1]})
+    try:
+        context, page, errors = open_board(browser, board)
+        dismiss_intel_prompt(page)
+        page.wait_for_selector("#boot", state="detached", timeout=30000)
+        page.evaluate("window.cheyenne.map.jumpTo({center: [10.6, 59.3], zoom: 9})")
+        page.keyboard.press("s")
+        page.wait_for_function("document.querySelector('#ais-block').textContent.includes('HISTORY FROM')", timeout=20000)
+        page.evaluate("window.cheyenne.clock.set(Date.now() - 2 * 3600e3)")
+        page.wait_for_function("document.querySelector('#ais-block .ov-head .tag').textContent === 'PAST'", timeout=20000)
+        page.wait_for_function("window.cheyenne.map.querySourceFeatures('cy-ais').some(f => f.properties.m === %d)" % SHIP, timeout=10000)
+        page.evaluate("import('/js/ais.js').then(m => m.openShip(%d, 700, 400))" % SHIP)
+        page.wait_for_selector("#picker:not([hidden]) .track-span", timeout=10000)
+        text = page.inner_text("#picker")
+        assert "FROM THE AIS LOGGER" in text and "2 IDENTITIES BROADCAST" in text and "AIS HISTORY:" in text
+        page.click("#picker .track-span button:has-text('7 D')")
+        page.wait_for_function("document.querySelector('#picker .track-span .on').textContent === '7 D'", timeout=10000)
+        page.evaluate("window.cheyenne.clock.goLive()")
+        page.wait_for_function("document.querySelector('#ais-block .ov-head .tag').textContent === 'LIVE'", timeout=20000)
+        assert errors == []
+        context.close()
+    finally:
+        shut(proc)
+        httpd.shutdown()

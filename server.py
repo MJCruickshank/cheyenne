@@ -25,12 +25,16 @@ Every /api/ request must come from the board itself: the Host must be one this s
 as cross-site, and it must carry the session cookie that the board's pages set. Requests that fetch,
 decode or stream upstream data share a small pool of slots, so they cannot pile up without limit.
 
+An optional AIS logger (AIS_LOGGER_URL, see aislog.py) adds AIS history to /api/ais/at and
+/api/ais/ship. It is used only while the board is bound to this machine, unless --share-ais-logger.
+
 Run:  python3 server.py [--port 8642] [--host 127.0.0.1] [--allow-host NAME]
 """
 
 import argparse
 import gzip
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -46,6 +50,7 @@ from common import CACHE, SSL_CTX, STATE, WEB, http_get, http_open, log
 from feeds import PC, PC_COLLECTIONS, SAFE_ID, _iso, firms_query, geo_times, plans_geojson, signed_asset, tle_payload
 import adsb
 import ais
+import aislog
 import cachekeeper
 import ground
 import nisar
@@ -240,7 +245,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(INTEL.snapshot(int(q.get("since", "0")), watching=not q.get("peek")))
             if url.path.startswith("/api/ais"):
                 if url.path == "/api/ais/ship":
-                    return self.send_json(AIS.ship(int(q.get("mmsi", "0"))))
+                    hours = min(744, max(1, int(q["hours"]))) if q.get("hours") else None
+                    return self.send_json(AIS.ship(int(q.get("mmsi", "0")), hours))
                 if url.path == "/api/ais/coverage":
                     return self.send_json(AIS.coverage())
                 if url.path == "/api/ais/areas":
@@ -381,6 +387,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"error": str(e) or e.__class__.__name__}, 502)
 
 
+def local_only(host):
+    """True if binding to `host` keeps the board reachable from this machine only."""
+    host = (host or "").strip("[]").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description="Cheyenne OSINT tracking board")
     ap.add_argument("--host", default="127.0.0.1", help="interface to bind (default: local only)")
@@ -392,6 +409,9 @@ def main():
                     help="size cap for downloads kept in .cache, not counting the gazetteer (default: 1024)")
     ap.add_argument("--intel-budget", type=float, default=0.65, metavar="USD",
                     help="default daily spending cap for Intel place extraction (default: 0.65)")
+    ap.add_argument("--share-ais-logger", action="store_true",
+                    help="use the AIS logger (AIS_LOGGER_URL) even when --host lets other machines reach this board. "
+                         "Check your AIS feeds' terms first: Pelyr's forbid passing its data to anyone else")
     args = ap.parse_args()
     for name in args.allow_host + [args.host]:
         name = name.strip().strip("[]").lower().rstrip(".")
@@ -401,7 +421,14 @@ def main():
     KEEPER = cachekeeper.CacheKeeper(CACHE, log, max_mb=args.cache_max_mb)
     KEEPER.start()
     INTEL = intel.Intel(STATE, CACHE, http_get, log, ssl_context=SSL_CTX, daily_budget=args.intel_budget)
-    AIS = ais.AIS(STATE, log, ssl_context=SSL_CTX)
+    logger = aislog.from_env(log)
+    if logger and not args.share_ais_logger and not local_only(args.host):
+        logger.disable("NOT USED: THIS BOARD IS OPEN TO OTHER MACHINES (START IT WITH --share-ais-logger TO USE IT ANYWAY)")
+        log("ais logger: not used, because --host %s lets other machines reach this board and the logger's data "
+            "is for your use only. Start with --share-ais-logger to use it anyway." % args.host)
+    elif logger and logger.usable:
+        log("ais logger: using", logger.url)
+    AIS = ais.AIS(STATE, log, ssl_context=SSL_CTX, logger=logger)
     ADSB = adsb.ADSB(log, ssl_context=SSL_CTX)
     NISAR = nisar.Nisar(SSL_CTX, log)
     OPENDATA = opendata.OpenData(CACHE, http_get, log)

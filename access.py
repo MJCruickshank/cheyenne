@@ -20,7 +20,7 @@ HOST_HEADER = re.compile(r"^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.\-]+))(?::(\d{1,
 
 # Upstream work runs in a few slots at a time; a request waits for a slot, then gives up with 503.
 HEAVY_ROUTES = ("/api/tle", "/api/plans", "/api/firms", "/api/geo", "/api/meteo", "/api/cams",
-                "/api/opendata", "/api/nisar/")
+                "/api/opendata", "/api/nisar/", "/api/ais/at", "/api/ais/ship")
 STREAM_ROUTES = ("/api/download", "/api/export")
 HEAVY = threading.BoundedSemaphore(8)
 STREAMS = threading.BoundedSemaphore(3)
