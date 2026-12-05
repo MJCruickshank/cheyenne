@@ -142,6 +142,15 @@ Options:
 | `--intel-budget` | `0.65` | Default daily spending cap, in US dollars, for Intel place extraction |
 | `--cache-max-mb` | `1024` | Size cap for downloads kept in `.cache`, not counting the gazetteer (see [Development](#development)) |
 
+### Desktop app
+
+The board also comes as an application for macOS, Windows and Linux, for people who would rather
+not use a terminal. It installs like any other program, needs no Python, asks for the optional keys
+in a dialog the first time it opens (filling in any it finds on the computer), and updates itself
+from this repository's releases. It is the same board: the app runs the server below on
+`127.0.0.1` and shows it in a window. Building and releasing it are described in
+[desktop/README.md](desktop/README.md).
+
 ### Optional extras
 
 The core board works with Python alone. Two features need a Python package and a free account, and
@@ -992,6 +1001,7 @@ web/js/                Front end as plain ES modules (no bundler)
   guide.js               the field guide: numbered markers on the controls, the list and the shortcuts
   keys.js                keyboard shortcuts, and Enter or Space on list rows
   mobile.js              phone and narrow-tablet layout: the panel drawer and bottom bar
+  desktop.js             the two Options items shown only inside the desktop app
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)
@@ -1008,7 +1018,8 @@ web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, hls.js, fonts a
 docs/screenshots/      Images used in this README
 tests/                 pytest suite: unit, server and browser tests (see Development)
 requirements-dev.txt   Tools for the tests: pytest, pyflakes, Playwright
-.github/workflows/     CI: lint and tests on every push
+desktop/               The desktop app: an Electron shell around this server (see desktop/README.md)
+.github/workflows/     CI: lint and tests on every push; installers of the desktop app
 ```
 
 Created at runtime and ignored by git:
