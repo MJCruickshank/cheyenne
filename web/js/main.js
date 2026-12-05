@@ -18,6 +18,7 @@ import { initLegend } from './legend.js';
 import { initKeys } from './keys.js';
 import { initGuide } from './guide.js';
 import { initMobile } from './mobile.js';
+import { initDesktop } from './desktop.js';
 import { initTether } from './tether.js';
 import { initShips } from './ships.js';
 import { initBurns } from './burns.js';
@@ -135,6 +136,7 @@ async function boot() {
   initLegend();
   initKeys();
   initMobile();
+  initDesktop();
   initTether();
   initGuide();
 
