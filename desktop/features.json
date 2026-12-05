@@ -1,0 +1,6 @@
+{
+  "edition": "free",
+  "features": {
+    "board": { "label": "The tracking board and every feature of the open-source Cheyenne", "free": true }
+  }
+}
