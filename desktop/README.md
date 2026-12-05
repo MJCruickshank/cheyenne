@@ -80,8 +80,11 @@ the app and keeps the installers as workflow artifacts.
 
 ## Releasing an update
 
-1. Raise `version` in `package.json` (and `package-lock.json`: `npm version 1.0.1 --no-git-tag-version`).
-2. Commit, then push a tag named after it: `git tag desktop-v1.0.1 && git push origin desktop-v1.0.1`.
+The app starts at version 0.1.0. Keep it below 1.0.0 until the installers have been tried on every
+system (see [Not yet checked](#not-yet-checked)) and carry a publisher's signature.
+
+1. Raise `version` in `package.json` (and `package-lock.json`: `npm version 0.1.1 --no-git-tag-version`).
+2. Commit, then push a tag named after it: `git tag desktop-v0.1.1 && git push origin desktop-v0.1.1`.
 3. The workflow builds every installer and attaches them to a **draft** GitHub release.
 4. Check the installers, then publish the draft. Installed copies find it within six hours, or at
    once from `OPTIONS` > `UPDATE`.
