@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* The board's own mark (.brand-mark in web/css/board.css) on a dark tile, drawn at 1024 x 1024.
+     The tile leaves the margin the macOS icon grid asks for; Windows and Linux use the same image. */
+  html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; overflow: hidden; }
+  .tile { position: absolute; left: 100px; top: 100px; width: 824px; height: 824px; border-radius: 186px;
+    background: radial-gradient(circle at 50% 45%, #06231f 0%, #010608 72%); box-shadow: inset 0 0 0 6px #17564d; }
+  .mark { position: absolute; left: 232px; top: 232px; width: 560px; height: 560px; border-radius: 50%; overflow: hidden;
+    border: 14px solid #8ff5dd; box-sizing: border-box; background: radial-gradient(circle, rgba(143, 245, 221, 0.22), transparent 70%);
+    box-shadow: 0 0 60px rgba(143, 245, 221, 0.35); }
+  .mark::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(143, 245, 221, 0.8), transparent 28%); }
+  .mark::after { content: ''; position: absolute; left: calc(50% - 4px); top: 0; bottom: 0; width: 8px; background: #2a9482; }
+</style>
+</head>
+<body><div class="tile"></div><div class="mark"></div></body>
+</html>
