@@ -1,7 +1,6 @@
 # Cheyenne
 
-*Runs as a [desktop app](#desktop-app) or in a [browser tab](#in-a-browser). Free, with nothing to
-build, and the core features need no accounts or API keys.*
+*Runs as a [desktop app](#desktop-app) or in a [browser tab](#in-a-browser).*
 
 An OSINT tracking board for open-source investigators of conflict, humanitarian crises and
 natural disasters. An interactive globe shows where imaging satellites are right now, what they
