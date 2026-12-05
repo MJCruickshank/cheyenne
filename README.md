@@ -1,7 +1,7 @@
 # Cheyenne
 
-*Runs on your own computer, as a [desktop app or in a browser tab](#installation). Free, with
-nothing to build, and the core features need no accounts or API keys.*
+*Runs as a [desktop app](#desktop-app) or in a [browser tab](#in-a-browser). Free, with nothing to
+build, and the core features need no accounts or API keys.*
 
 An OSINT tracking board for open-source investigators of conflict, humanitarian crises and
 natural disasters. An interactive globe shows where imaging satellites are right now, what they
@@ -36,14 +36,19 @@ have already imaged over a place, and what they are scheduled to image next.
 
 ## Installation
 
-There are two ways to run the board. Both are the same board, on your own computer.
+There are two ways to run the board. Both are the same board, on your own computer. The optional
+keys and everything else are in [Setup in detail](#setup-in-detail).
 
-**Desktop app**, with no terminal needed. Download the installer for macOS, Windows or Linux from
-the [latest release](https://github.com/MJCruickshank/cheyenne/releases/latest), install it and
+### Desktop app
+
+No terminal needed. Download the installer for macOS, Windows or Linux from the
+[latest release](https://github.com/MJCruickshank/cheyenne/releases/latest), install it and
 open Cheyenne. macOS and Windows show a warning the first time:
 [the steps for each system](#desktop-app-step-by-step) say how to get past it.
 
-**From the source code, in a browser.** With Python 3.9 or newer:
+### In a browser
+
+Run the board from its source code, with Python 3.9 or newer:
 
 ```sh
 git clone https://github.com/MJCruickshank/cheyenne.git
@@ -52,8 +57,6 @@ cd cheyenne
 ```
 
 Then open <http://localhost:8642/>. On Windows, run `python server.py` instead of `./run.sh`.
-
-Everything else, including the optional keys, is in [Setup in detail](#setup-in-detail).
 
 ## Features
 
