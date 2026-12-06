@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Cheyenne</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #010608; color: #8ff5dd; font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
+  body { display: grid; place-items: center; }
+  main { display: grid; justify-items: center; gap: 18px; text-align: center; padding: 24px; }
+  .mark { width: 84px; height: 84px; border: 2px solid #8ff5dd; border-radius: 50%; position: relative; overflow: hidden;
+    background: radial-gradient(circle, rgba(143, 245, 221, 0.18), transparent 70%); }
+  .mark::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(143, 245, 221, 0.75), transparent 28%); animation: sweep 3s linear infinite; }
+  .mark::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #2a9482; }
+  h1 { margin: 0; font-weight: 400; font-size: 26px; letter-spacing: 0.3em; color: #e2fff7; text-shadow: 0 0 12px rgba(143, 245, 221, 0.55); padding-left: 0.3em; }
+  p { margin: 0; letter-spacing: 0.14em; color: #3f9c8b; }
+  .late { opacity: 0; animation: appear 0.6s 6s forwards; max-width: 34em; letter-spacing: 0.04em; }
+  #mac { display: none; }
+  #mac:target { display: block; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  @keyframes appear { to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .mark::before { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true"></div>
+  <h1>CHEYENNE</h1>
+  <p role="status">STARTING THE BOARD&hellip;</p>
+  <p class="late">The first start after installing or updating can take up to a minute.</p>
+  <p class="late" id="mac">If macOS asks whether Cheyenne may use &ldquo;Cheyenne Safe Storage&rdquo;, choose Always Allow: that is where your saved keys are kept.</p>
+</main>
+</body>
+</html>

@@ -242,7 +242,7 @@ input[type=range]::-moz-range-thumb { width: 8px; height: 14px; background: var(
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: 250px; padding: 4px 0 8px;
   background: var(--panel-solid); border-color: var(--line-hi);
 }
-#options-menu[hidden] { display: none; }
+#options-menu[hidden], #options-menu [data-desktop][hidden] { display: none; }
 #options-menu .om-group { padding: 6px 12px 3px; font-size: var(--fs-xs); letter-spacing: 0.18em; color: var(--ink-dim); }
 .om-check { display: grid; grid-template-columns: 14px 44px 1fr; align-items: center; gap: 6px; width: 100%; border: 0; text-align: left; padding: 4px 12px; font-size: var(--fs-m); }
 .om-check i { width: 10px; height: 10px; border: 1px solid var(--ink-dim); }
@@ -971,6 +971,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 4px; text-align: cent
   #btn-card, #btn-guide { display: none; }
   #options-menu .phone-only { display: grid !important; }
   #links-menu { position: fixed; top: calc(var(--top) + 4px); left: 8px; right: 8px; width: auto; }
+  /* pinned to the screen, not to its button: on a narrow screen the button can wrap to the left edge */
+  #options-menu { position: fixed; top: calc(var(--top) + 4px); right: 8px; left: auto; max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - var(--top) - var(--bottom) - 12px); overflow-y: auto; }
 
   /* the bottom bar gives way to a bar of panel buttons */
   #bottombar { display: none; }

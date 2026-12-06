@@ -1,0 +1,4 @@
+# For freezing the server into the desktop app (not needed to run the board).
+-r ../requirements.txt
+certifi
+pyinstaller>=6.10

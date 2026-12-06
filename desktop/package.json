@@ -1,0 +1,111 @@
+{
+  "name": "cheyenne-desktop",
+  "productName": "Cheyenne",
+  "version": "0.1.0",
+  "description": "Cheyenne OSINT tracking board, as a desktop application",
+  "homepage": "https://github.com/MJCruickshank/cheyenne",
+  "author": "Michael Cruickshank",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "electron scripts/make-icon.js",
+    "build:server": "node scripts/build-server.js",
+    "pack": "npm run build:server && electron-builder --dir --publish never",
+    "dist": "npm run build:server && electron-builder --publish never",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "js-yaml": "^4.3.2"
+  },
+  "build": {
+    "appId": "io.github.mjcruickshank.cheyenne",
+    "productName": "Cheyenne",
+    "copyright": "Copyright (c) 2026 Michael Cruickshank",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload-board.js",
+      "preload-setup.js",
+      "loading.html",
+      "app-config.json",
+      "features.json",
+      "lib/**",
+      "setup/**",
+      "build/icon.png",
+      "build/tray.png"
+    ],
+    "extraResources": [
+      {
+        "from": "server-dist/cheyenne-server",
+        "to": "server"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "../web/vendor/licenses",
+        "to": "licenses"
+      }
+    ],
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "MJCruickshank",
+        "repo": "cheyenne"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Cheyenne-${version}-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "title": "Cheyenne ${version}"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Cheyenne-${version}-windows-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cheyenne"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Science",
+      "synopsis": "OSINT tracking board",
+      "maintainer": "Michael Cruickshank <MJCruickshank@users.noreply.github.com>",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "artifactName": "Cheyenne-${version}-linux-${arch}.${ext}"
+    }
+  }
+}

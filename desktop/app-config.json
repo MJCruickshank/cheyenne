@@ -1,0 +1,8 @@
+{
+  "port": 48642,
+  "portTries": 20,
+  "releasesPage": "https://github.com/MJCruickshank/cheyenne/releases/latest",
+  "projectPage": "https://github.com/MJCruickshank/cheyenne",
+  "macAutoInstall": false,
+  "systemKeyStore": true
+}
