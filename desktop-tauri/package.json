@@ -1,0 +1,15 @@
+{
+  "name": "cheyenne-tauri-trial",
+  "version": "0.1.0",
+  "description": "Trial of Tauri as the shell of the Cheyenne desktop app",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

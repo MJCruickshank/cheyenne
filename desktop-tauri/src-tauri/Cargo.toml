@@ -1,0 +1,19 @@
+[package]
+name = "cheyenne-tauri-trial"
+version = "0.1.0"
+description = "Trial of Tauri as the shell of the Cheyenne desktop app"
+edition = "2021"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
