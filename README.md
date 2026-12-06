@@ -13,7 +13,7 @@ have already imaged over a place, and what they are scheduled to image next.
 - **Analyse and share it.** Find ships that were not broadcasting, map ground burnt by fires, and
   make a card to post on social media.
 
-![The board with Sentinel-2 selected: ground tracks, sensor swaths and the week's planned acquisitions](docs/screenshots/overview.png)
+![The board with the globe in natural-colour weather-satellite imagery: located Intel reports across Europe and the Middle East, and Sentinel-2A tracked over East Africa with its details card](docs/screenshots/overview.png)
 
 ## Contents
 
