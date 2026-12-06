@@ -1,7 +1,9 @@
 // Run inside the board when the app is started with CHEYENNE_PROBE set. Measures what the trial is
 // about (the map, video, image export) in this system's web view, and posts the result to the shell.
+// scripts/probe-electron.js runs the same code in Electron for comparison: there the report address
+// is empty and the result is the script's value.
 (async () => {
-  if (window.__cheyenneProbe) return;
+  if (window.__cheyenneProbe) return null;
   window.__cheyenneProbe = true;
   const REPORT = '__REPORT_URL__';
   const out = { userAgent: navigator.userAgent, errors: [] };
@@ -66,6 +68,8 @@
       devicePixelRatio: window.devicePixelRatio,
       window: [window.innerWidth, window.innerHeight],
     };
+    // A camera can be opened in a window of its own (cam.html).
+    try { const w = window.open('about:blank'); out.features.windowOpen = !!w; if (w) w.close(); } catch (_e) { out.features.windowOpen = false; }
 
     // The board's own map: the same module instance main.js uses.
     const t0 = performance.now();
@@ -120,5 +124,8 @@
   } catch (e) {
     out.fatal = String((e && e.stack) || e);
   }
-  try { await fetch(REPORT, { method: 'POST', mode: 'no-cors', body: JSON.stringify(out) }); } catch (e) { console.error('probe report failed', e); }
+  if (REPORT) {
+    try { await fetch(REPORT, { method: 'POST', mode: 'no-cors', body: JSON.stringify(out) }); } catch (e) { console.error('probe report failed', e); }
+  }
+  return out;
 })();
