@@ -15,7 +15,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 
 const HOST: &str = "127.0.0.1";
@@ -155,6 +155,16 @@ fn main() {
                 .title("Cheyenne (Tauri trial)")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(360.0, 520.0)
+                // window.open: the board opens a camera in a window of its own (cam.html). Its own
+                // pages may; anything else is refused (the real app would hand it to the browser).
+                .on_new_window(|url, _features| {
+                    let board = format!("http://{HOST}:{PORT}/");
+                    if url.as_str().starts_with(&board) || url.as_str() == "about:blank" {
+                        NewWindowResponse::Allow
+                    } else {
+                        NewWindowResponse::Deny
+                    }
+                })
                 .build()?;
 
             match start_server(&handle) {

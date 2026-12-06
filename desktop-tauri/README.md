@@ -65,7 +65,7 @@ The rest of the Tauri app is the frozen Python server, which both need.
 | Worst single frame | usually 20 to 90 ms | 18 ms |
 | Map image export (share cards) | works | works |
 | H.264 video and Media Source (cameras) | supported | supported |
-| `window.open` (a camera in its own window) | blocked until the shell allows it | works |
+| `window.open` (a camera in its own window) | works, once the shell allows it | works |
 
 In one of six Tauri runs the map stopped for 8.7 seconds, once, while the globe was turning. It
 did not happen again and the cause is not known: it may be the web view pausing while its window
