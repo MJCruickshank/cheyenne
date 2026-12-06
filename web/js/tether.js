@@ -54,7 +54,9 @@ export function makeMovable(el) {
     if (!head || !el.contains(head) || e.button !== 0 || phone() || e.target.closest('button, a, input, select, textarea')) return;
     e.preventDefault();
     const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-    head.setPointerCapture(e.pointerId);
+    // The card itself holds the pointer, not its heading: a card that redraws while it is being
+    // dragged (its data arriving) replaces the heading, and the drag would stop with it.
+    el.setPointerCapture(e.pointerId);
     const move = (ev) => {
       el.style.left = `${clamp(ev.clientX - dx, 0, window.innerWidth - r.width)}px`;
       el.style.top = `${clamp(ev.clientY - dy, 0, window.innerHeight - 40)}px`;
@@ -63,13 +65,13 @@ export function makeMovable(el) {
       redraw();
     };
     const up = () => {
-      head.removeEventListener('pointermove', move);
-      head.removeEventListener('pointerup', up);
-      head.removeEventListener('pointercancel', up);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
     };
-    head.addEventListener('pointermove', move);
-    head.addEventListener('pointerup', up);
-    head.addEventListener('pointercancel', up);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   });
   // Closing a card (hidden, or removed from the page) takes its line away.
   new MutationObserver(redraw).observe(el, { attributes: true, attributeFilter: ['hidden'] });
