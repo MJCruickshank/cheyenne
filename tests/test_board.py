@@ -116,18 +116,29 @@ def test_share_card_in_both_looks(browser, board):
 
 def test_cards_move_and_keep_a_line_to_their_place(browser, board):
     context, page, errors = open_board(browser, board, "#ll=35,-100&z=3")
+    held = []
+    page.route("https://api.open-meteo.com/**", lambda route: held.append(route))    # the forecast waits until the card is mid-drag
     dismiss_intel_prompt(page)
     page.wait_for_selector("#boot", state="detached", timeout=30000)
     page.mouse.click(720, 450, button="right")
-    page.click("#ctxmenu button:has-text('WEATHER HERE: NOW')")
+    with page.expect_request("https://api.open-meteo.com/**"):
+        page.click("#ctxmenu button:has-text('WEATHER HERE: NOW')")
     page.wait_for_selector("#wxcard .panel-head")
     head = page.locator("#wxcard .panel-head").bounding_box()
+    top = page.locator("#wxcard").bounding_box()["y"]
     x, y = head["x"] + 60, head["y"] + head["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + 200, y + 40, steps=5)
+    # The forecast arrives while the card is being dragged. The card redraws, heading and all, and
+    # the drag carries on.
+    while not held:
+        page.wait_for_timeout(50)
+    held[0].continue_()
+    page.wait_for_function("!document.querySelector('#wxcard .wx-meta').textContent.includes('CONTACTING')")
     page.mouse.move(x + 380, y + 80, steps=5)
     page.mouse.up()
+    assert abs(page.locator("#wxcard").bounding_box()["y"] - (top + 80)) < 1
     page.wait_for_function("document.querySelectorAll('#tethers .tt-top line').length === 1")
     first = page.evaluate("+document.querySelector('#tethers .tt-top line').getAttribute('x1')")
     page.evaluate("window.cheyenne.map.panBy([80, 0], { duration: 0 })")
