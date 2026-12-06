@@ -80,6 +80,12 @@ the app and keeps the installers as workflow artifacts.
 
 ## Releasing an update
 
+The installers carry no version in their file names (`Cheyenne-mac-arm64.dmg`,
+`Cheyenne-mac-x64.dmg`, `Cheyenne-windows-setup.exe`, `Cheyenne-linux-x86_64.AppImage`,
+`Cheyenne-linux-amd64.deb`), so a link of the form
+`https://github.com/MJCruickshank/cheyenne/releases/latest/download/<file name>` always fetches the
+newest published release. Use those links on a website; they never need updating.
+
 The app starts at version 0.1.0. Keep it below 1.0.0 until the installers have been tried on every
 system (see [Not yet checked](#not-yet-checked)) and carry a publisher's signature.
 

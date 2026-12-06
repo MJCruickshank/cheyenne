@@ -73,7 +73,7 @@
         "dmg",
         "zip"
       ],
-      "artifactName": "Cheyenne-${version}-mac-${arch}.${ext}",
+      "artifactName": "Cheyenne-mac-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
@@ -87,7 +87,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "Cheyenne-${version}-windows-setup.${ext}"
+      "artifactName": "Cheyenne-windows-setup.${ext}"
     },
     "nsis": {
       "oneClick": true,
@@ -105,7 +105,7 @@
         "AppImage",
         "deb"
       ],
-      "artifactName": "Cheyenne-${version}-linux-${arch}.${ext}"
+      "artifactName": "Cheyenne-linux-${arch}.${ext}"
     }
   }
 }

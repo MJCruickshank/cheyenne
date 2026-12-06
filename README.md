@@ -127,10 +127,11 @@ elements, map tiles and imagery.
 
    | Computer | File |
    | --- | --- |
-   | Mac with Apple silicon (M1 or later) | `Cheyenne-…-mac-arm64.dmg` |
-   | Mac with an Intel processor | `Cheyenne-…-mac-x64.dmg` |
-   | Windows | `Cheyenne-…-windows-setup.exe` |
-   | Linux | the `.AppImage` (any distribution) or the `.deb` (Debian, Ubuntu, Mint) |
+   | Mac with Apple silicon (M1 or later) | [`Cheyenne-mac-arm64.dmg`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-mac-arm64.dmg) |
+   | Mac with an Intel processor | [`Cheyenne-mac-x64.dmg`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-mac-x64.dmg) |
+   | Windows | [`Cheyenne-windows-setup.exe`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-windows-setup.exe) |
+   | Linux, any distribution | [`Cheyenne-linux-x86_64.AppImage`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-linux-x86_64.AppImage) |
+   | Linux: Debian, Ubuntu, Mint | [`Cheyenne-linux-amd64.deb`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-linux-amd64.deb) |
 
 2. Install it:
    - **macOS:** open the `.dmg` and drag Cheyenne into Applications.
