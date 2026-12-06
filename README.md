@@ -1,26 +1,25 @@
 # Cheyenne
 
+*Runs as a [desktop app](#desktop-app) or in a [browser tab](#in-a-browser).*
+
 An OSINT tracking board for open-source investigators of conflict, humanitarian crises and
-natural disasters. An interactive globe shows where imaging satellites are right now,
-what they have already imaged over a place, and what they are scheduled to image next. Free
-imagery, from Sentinel and Landsat to the sub-metre disaster releases of Vantor and Planet, can be
-drawn on the globe, turned into a time-lapse or saved to disk, and live fire detections, ship
-and aircraft positions, earthquakes, weather, public traffic cameras and Telegram reports can be
-laid over the same map. Ships can be found
-in Sentinel-1 radar images and compared with AIS from the moment of the pass, to point out vessels
-that were not broadcasting, and burnt ground can be mapped from Sentinel-2 and followed through
-several dates. The map, any report on it, or any pair of images can be turned into a
-card ready to post on social media.
+natural disasters. An interactive globe shows where imaging satellites are right now, what they
+have already imaged over a place, and what they are scheduled to image next.
+
+- **See the satellite imagery.** Free scenes, from Sentinel and Landsat to sub-metre disaster
+  releases, on the globe or as a time-lapse.
+- **Cross-check it with live layers.** Fires, ships, aircraft, earthquakes, weather, cameras and
+  Telegram reports on the same map.
+- **Analyse and share it.** Find ships that were not broadcasting, map ground burnt by fires, and
+  make a card to post on social media.
 
 ![The board with Sentinel-2 selected: ground tracks, sensor swaths and the week's planned acquisitions](docs/screenshots/overview.png)
 
-It runs on your own machine: a small Python server and a browser tab. There is nothing to build,
-and the core features need no accounts or API keys.
-
 ## Contents
 
-- [Features](#features)
 - [Installation](#installation)
+- [Features](#features)
+- [Setup in detail](#setup-in-detail)
 - [Using the board](#using-the-board)
 - [AIS: ship tracking](#ais-ship-tracking)
 - [ADS-B: aircraft tracking](#ads-b-aircraft-tracking)
@@ -34,94 +33,21 @@ and the core features need no accounts or API keys.
 - [Development](#development)
 - [Credits and licences](#credits-and-licences)
 
-## Features
-
-- **Live satellite tracking.** Real-time positions, ground tracks and sensor swaths for 23 fleets
-  of imaging satellites: open missions (Sentinel-1, Sentinel-2, Landsat), daily global sensors
-  (VIIRS, MODIS), commercial optical and radar operators, and state-run systems. The clock can be
-  jumped or accelerated to see where satellites will be.
-- **Archive search.** For Sentinel-2, Sentinel-1, Landsat 8/9 and NISAR, footprints of every scene
-  taken over a place in a chosen period, on the globe and on a timeline.
-- **Free very-high-resolution releases.** The 30 to 80 cm imagery that Vantor (formerly Maxar) and
-  Planet release free for major disasters, from 2017 onwards, listed by event and drawn on the globe
-  at full resolution.
-- **Time-lapse GIFs.** An animated GIF of one place through every Sentinel-2, Sentinel-1, Landsat
-  or NISAR scene in the search window, one frame per date, stamped with date, sensor and credit.
-- **NISAR coherent change detection.** Maps where the ground was disturbed between two NISAR radar
-  passes (vehicles, digging, demolition, cratering, fire, flooding) from the coherence of NISAR's
-  geocoded SLC products, with an optional earlier reference pass to separate change from ground
-  that is never coherent. Needs a free NASA Earthdata login.
-- **Ship detection and dark vessels.** Finds ships in Sentinel-1 radar scenes over open water,
-  compares them with AIS recorded at the moment of the pass, and marks detections no AIS ship
-  accounts for as dark-vessel candidates. Objects seen at the same spot on earlier passes are set
-  aside as probable fixed structures. The search area can be a square, a polygon drawn on the map,
-  or the whole scene.
-- **Burn scars.** Maps burnt ground from Sentinel-2 by comparing a baseline date with several later
-  ones, showing when each patch burnt (or how severely), with the burnt area by date, over an area
-  or a whole 110 km tile.
-- **Active processes.** Long analyses run in the background, each with progress and a cancel button
-  in a bar above the timeline, whichever panel is open.
-- **Share cards.** PNG images for social media in the board's own style: the current map view with
-  its scenes, overlays and ship detections; an Intel report on the map; or a before / after pair
-  of scenes (from any fleets) with their dates and sensors. Three sizes, with suggested post text.
-- **Future passes.** ESA's published acquisition plans for Sentinel-1 and Sentinel-2, and
-  predicted passes for every other fleet, computed from current orbits and sensor geometry.
-- **Imagery on the globe.** Any open scene can be rendered in place. Only small tiles inside the
-  scene are fetched, so the board stays responsive.
-- **Visualisations by sensor type.** Optical: true colour, false-colour infrared, shortwave
-  infrared, burn ratio, vegetation, water and moisture indices. Radar: backscatter,
-  dual-polarisation composite, water and flood, strong reflectors. Landsat adds thermal.
-- **Downloads.** Individual bands as cloud-optimised GeoTIFF, or the current rendering as a PNG.
-- **Fire detections.** NASA FIRMS near-real-time thermal detections for the last 24 hours,
-  48 hours or 7 days.
-- **Earthquakes.** The USGS real-time earthquake feeds for the last hour, day, week or month, and
-  an alert for every earthquake of magnitude 5 or more anywhere in the world (or 6 or 7), with an
-  optional sound and desktop notification. Alerts run whenever the board is open.
-- **Ship tracking.** Live AIS positions merged from four free feeds (aisstream.io, Fintraffic,
-  Open Waters and Pelyr), coloured by ship type, with each ship's details and recent track, and a
-  map of where free AIS coverage actually exists. Recording areas keep a week of AIS on disk for
-  comparison with satellite images.
-- **Aircraft tracking.** Live ADS-B positions from the adsb.fi community receiver network, coloured
-  by kind of aircraft or by altitude, with trails, each aircraft's details, search by callsign,
-  flight number or registration, a list of military aircraft and emergency squawks in view, and a
-  follow mode. Military aircraft show worldwide even
-  when the view is too wide to fetch every aircraft.
-- **Live cameras.** About 6,000 public traffic and road-weather cameras in California, London,
-  Finland, Singapore and Hong Kong, on the globe. Click one to watch its live video stream, short
-  clip or latest image in a pop-up, or open it in a tab of its own.
-- **Weather.** `METEO` drapes imagery from the geostationary weather satellites on the globe, live
-  or as it was at any time in the past, or shows wind (animated, at the surface or at jet-stream
-  height) and temperature from the NOAA GFS model. Right-click anywhere for the weather there now,
-  the week's forecast, or its history back to 1940.
-- **Visualisations.** A vector board, the Esri World Imagery satellite mosaic, or `METEO`.
-- **Intel.** Follows public Telegram channels, places each post on the map with an icon for the
-  kind of event, and raises an alert when a new located report arrives. Ten ready-made groups of
-  ten channels cover the main regions of conflict and crisis, plus cyber security.
-- **Layers and map tools.** A Layers tab lists everything on the map, each removable on its own or
-  all at once. Right-click the globe to set a focus point or draw a focus area, get the weather,
-  measure distances with the ruler, or add notes, lines, arrows and outlines.
-- **Shareable views.** The address bar records the view, visualisation, fleet, focus point or area,
-  time window, and which overlays (fires, earthquakes, ships, aircraft, cameras) are on.
-- **Map key, guide and keyboard.** One key explains whatever is on the map. A guide numbers the
-  main controls and lists the keyboard shortcuts; it opens the first time the board is used.
-- **Phones and tablets.** On a narrow screen the panel becomes a drawer opened from a bar along the
-  bottom, cards dock along the bottom edge, and press and hold stands in for right-click.
-
-| | |
-| --- | --- |
-| ![Sentinel-2 scene of Khartoum in false-colour infrared with the download list](docs/screenshots/optical.png) Optical: a Sentinel-2 scene in false-colour infrared | ![Sentinel-1 radar scene of ships at anchor off Suez](docs/screenshots/sar.png) Radar: ships at anchor off Suez in a Sentinel-1 scene |
-| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![GeoColour imagery from the geostationary weather satellites on the globe, with the map key](docs/screenshots/meteo-imagery.png) `METEO`: imagery from the geostationary weather satellites |
-| ![A Vantor Legion image of the Bhote Koshi valley after the August 2026 flood](docs/screenshots/releases.png) Free releases: a 38 cm Vantor image after the 2026 Nepal flood | ![A Sentinel-2 time-lapse of Khartoum being built in the mission panel](docs/screenshots/timelapse.png) Time-lapse: 21 Sentinel-2 dates over Khartoum |
-
 ## Installation
 
-### Requirements
+There are two ways to run the board. Both are the same board, on your own computer. The optional
+keys and everything else are in [Setup in detail](#setup-in-detail).
 
-- Python 3.9 or newer (3.10 or newer for the optional extras)
-- A current desktop browser with WebGL (Chrome, Edge, Firefox or Safari)
-- An internet connection, for orbital elements, map tiles and imagery
+### Desktop app
 
-### Get the code and run it
+No terminal needed. Download the installer for macOS, Windows or Linux from the
+[latest release](https://github.com/MJCruickshank/cheyenne/releases/latest), install it and
+open Cheyenne. macOS and Windows show a warning the first time:
+[the steps for each system](#desktop-app-step-by-step) say how to get past it.
+
+### In a browser
+
+Run the board from its source code, with Python 3.9 or newer:
 
 ```sh
 git clone https://github.com/MJCruickshank/cheyenne.git
@@ -129,10 +55,119 @@ cd cheyenne
 ./run.sh
 ```
 
-Then open <http://localhost:8642/>. On Windows, run `python server.py` instead of `./run.sh`
-(or `.venv\Scripts\python server.py` once you have installed the optional extras).
+Then open <http://localhost:8642/>. On Windows, run `python server.py` instead of `./run.sh`.
 
-Options:
+## Features
+
+| | |
+| --- | --- |
+| ![Sentinel-2 scene of Khartoum in false-colour infrared with the download list](docs/screenshots/optical.png) Optical: a Sentinel-2 scene in false-colour infrared | ![Sentinel-1 radar scene of ships at anchor off Suez](docs/screenshots/sar.png) Radar: ships at anchor off Suez in a Sentinel-1 scene |
+| ![FIRMS thermal detections across central Africa](docs/screenshots/firms.png) FIRMS thermal detections, last 24 hours | ![GeoColour imagery from the geostationary weather satellites on the globe, with the map key](docs/screenshots/meteo-imagery.png) `METEO`: imagery from the geostationary weather satellites |
+| ![A Vantor Legion image of the Bhote Koshi valley after the August 2026 flood](docs/screenshots/releases.png) Free releases: a 38 cm Vantor image after the 2026 Nepal flood | ![A Sentinel-2 time-lapse of Khartoum being built in the mission panel](docs/screenshots/timelapse.png) Time-lapse: 21 Sentinel-2 dates over Khartoum |
+
+### Satellites
+
+- **Live tracking** of 23 fleets of imaging satellites, with ground tracks and sensor swaths. The
+  clock can be jumped or sped up to see where they will be.
+- **Past and future passes.** Every Sentinel-2, Sentinel-1, Landsat 8/9 and NISAR scene taken over
+  a place, ESA's published acquisition plans, and predicted passes for every other fleet.
+
+### Imagery
+
+- **Scenes on the globe**, in visualisations suited to the sensor: true and false colour, burn,
+  vegetation and water indices, radar backscatter, Landsat thermal.
+- **Free very-high-resolution releases.** The 30 to 80 cm imagery that Vantor (formerly Maxar) and
+  Planet release free for major disasters, from 2017 onwards.
+- **Time-lapse GIFs** of one place through every scene in the search window.
+- **Downloads** as cloud-optimised GeoTIFF bands or as a PNG of the rendering.
+
+### Analysis
+
+- **[Ship detection and dark vessels](#ship-detection-and-dark-vessels).** Finds ships in
+  Sentinel-1 radar scenes and marks those that no AIS broadcast accounts for.
+- **[Burn scars](#burn-scars).** Maps burnt ground from Sentinel-2, by date or by severity.
+- **[Coherent change detection](#nisar-coherent-change-detection).** Shows where the ground was
+  disturbed between two NISAR radar passes.
+
+### Live layers
+
+- **[Ships](#ais-ship-tracking).** AIS positions and tracks from four free feeds, and recording
+  areas that keep a week of AIS on disk.
+- **[Aircraft](#ads-b-aircraft-tracking).** ADS-B positions from the adsb.fi network, with military
+  aircraft and emergency squawks listed.
+- **Fires.** NASA FIRMS thermal detections for the last 24 hours, 48 hours or 7 days.
+- **[Earthquakes](#earthquakes).** The USGS real-time feeds, with an alert for every earthquake of
+  magnitude 5 or more.
+- **[Cameras](#ground-live-cameras).** About 6,000 public traffic and road-weather cameras.
+- **[Weather](#weather-meteo-and-point-forecasts).** Geostationary satellite imagery, wind and
+  temperature on the globe, and the forecast or history for any point.
+- **[Intel](#intel-telegram-monitor).** Public Telegram channels, with each post placed on the map
+  and an alert for new located reports.
+
+### Map and sharing
+
+- **[Share cards](#share-cards).** PNG images for social media: the current map, an Intel report,
+  or a before / after pair of scenes.
+- **[Map tools](#layers-focus-and-map-tools).** Focus points and areas, a ruler, notes and
+  drawings, and a list of everything on the map.
+- **Shareable views.** The address bar records the view and what is switched on.
+- **[Phones and tablets](#phones-and-tablets).** A layout for narrow screens, with press and hold
+  for right-click.
+
+## Setup in detail
+
+The desktop app and the version run from the source code can be installed side by side. Each keeps
+its own settings and downloads. Either way the board needs an internet connection, for orbital
+elements, map tiles and imagery.
+
+### Desktop app, step by step
+
+1. Open the [latest release](https://github.com/MJCruickshank/cheyenne/releases/latest) and
+   download the file for your computer:
+
+   | Computer | File |
+   | --- | --- |
+   | Mac with Apple silicon (M1 or later) | [`Cheyenne-mac-arm64.dmg`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-mac-arm64.dmg) |
+   | Mac with an Intel processor | [`Cheyenne-mac-x64.dmg`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-mac-x64.dmg) |
+   | Windows | [`Cheyenne-windows-setup.exe`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-windows-setup.exe) |
+   | Linux, any distribution | [`Cheyenne-linux-x86_64.AppImage`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-linux-x86_64.AppImage) |
+   | Linux: Debian, Ubuntu, Mint | [`Cheyenne-linux-amd64.deb`](https://github.com/MJCruickshank/cheyenne/releases/latest/download/Cheyenne-linux-amd64.deb) |
+
+2. Install it:
+   - **macOS:** open the `.dmg` and drag Cheyenne into Applications.
+   - **Windows:** run the installer. It installs for your user account alone, with no administrator
+     password, and adds Cheyenne to the Start menu and the desktop.
+   - **Linux:** open the `.deb` with your software installer, or allow the `.AppImage` to run as a
+     program (in its Properties, or `chmod +x`) and open it. On Ubuntu 24.04 and newer, prefer the
+     `.deb`.
+
+3. Open Cheyenne. The installers do not yet carry a publisher's signature, so the first time:
+   - **macOS** says the app cannot be opened. Open System Settings > Privacy & Security, scroll
+     down and choose `Open Anyway`. This is needed once.
+   - **Windows** shows a blue "Windows protected your PC" box. Choose `More info`, then
+     `Run anyway`.
+
+4. The first time it opens, the app lists the optional keys, with a `?` beside each explaining what
+   the key adds and how to get one. Any key already set on the computer is filled in. Every key is
+   optional: `SKIP FOR NOW` opens the board without them, and the dialog can be opened again from
+   `OPTIONS` > `API`.
+
+The app contains everything it needs, including Python and the [optional packages](#optional-extras).
+It keeps its keys, settings and downloads in a folder of its own, and it runs the same server as
+the version run from the source code, on `127.0.0.1`, shown in a window instead of a browser tab.
+How it is built and released is described in [desktop/README.md](desktop/README.md).
+
+The app tells you when a new version is out. On Windows and with the Linux AppImage it installs the
+update itself; on macOS and with the `.deb` it takes you to the download page.
+
+### From the source code
+
+You need Python 3.9 or newer (3.10 or newer for the optional extras) and a current desktop browser
+with WebGL (Chrome, Edge, Firefox or Safari). `./run.sh` starts the server; on Windows run
+`python server.py` (or `.venv\Scripts\python server.py` once you have installed the optional
+extras). To update, `git pull`.
+
+Options of `server.py` and `run.sh`:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -143,6 +178,10 @@ Options:
 | `--cache-max-mb` | `1024` | Size cap for downloads kept in `.cache`, not counting the gazetteer (see [Development](#development)) |
 
 ### Optional extras
+
+In the desktop app the packages below are already installed and the keys go in its key dialog, so
+only the "how to get it" parts of this section apply. The rest is for the version run from the
+source code.
 
 The core board works with Python alone. Two features need a Python package and a free account, and
 NISAR coherent change detection needs a free account only:
@@ -992,6 +1031,7 @@ web/js/                Front end as plain ES modules (no bundler)
   guide.js               the field guide: numbered markers on the controls, the list and the shortcuts
   keys.js                keyboard shortcuts, and Enter or Space on list rows
   mobile.js              phone and narrow-tablet layout: the panel drawer and bottom bar
+  desktop.js             the two Options items shown only inside the desktop app
   cog.js                 in-browser reader for cloud-optimised GeoTIFFs and geographic images
   timelapse.js           time-lapse GIF builder
   frames.js              draws any scene over an exact area (time-lapse and share cards)
@@ -1008,7 +1048,8 @@ web/vendor/            MapLibre GL JS 5, satellite.js 5, gifenc, hls.js, fonts a
 docs/screenshots/      Images used in this README
 tests/                 pytest suite: unit, server and browser tests (see Development)
 requirements-dev.txt   Tools for the tests: pytest, pyflakes, Playwright
-.github/workflows/     CI: lint and tests on every push
+desktop/               The desktop app: an Electron shell around this server (see desktop/README.md)
+.github/workflows/     CI: lint and tests on every push; installers of the desktop app
 ```
 
 Created at runtime and ignored by git:

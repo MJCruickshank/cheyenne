@@ -17,3 +17,10 @@ __pycache__/
 
 # Local-only extras that are not published
 private/
+
+# Desktop app: dependencies and build output
+desktop/node_modules/
+desktop/dist/
+desktop/server-dist/
+desktop/server-build/
+desktop/.venv-build/
