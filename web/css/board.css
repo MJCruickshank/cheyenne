@@ -680,6 +680,22 @@ details > summary:hover { color: var(--ink-hi); }
 .burn-table td { text-align: right; padding: 2px 4px; color: var(--ink-hi); font-variant-numeric: tabular-nums; }
 .burn-table td i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: -1px; }
 .burn-table tr.warn td { color: var(--amber); }
+
+/* graphs of an area over time: night lights, NDVI */
+.tr-box { position: relative; margin-top: 8px; }
+.tr-chart { display: block; width: 100%; height: auto; cursor: crosshair; }
+.tr-chart.pick { cursor: pointer; }
+.tr-read { font-size: var(--fs-s); color: var(--ink-hi); min-height: 28px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.tr-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 2px 0 4px; font-size: var(--fs-xs); color: var(--ink-dim); letter-spacing: 0.08em; }
+.tr-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tr-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--c); }
+.tr-legend i.dash { border-top-style: dashed; }
+.tr-legend i.band { height: 8px; border: 0; background: var(--c); }
+.tr-legend i.bar { width: 6px; height: 9px; border: 0; background: var(--c); }
+.tr-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0 6px; font-size: var(--fs-s); }
+.tr-facts .k { color: var(--ink-dim); }
+.tr-facts .v { color: var(--ink-hi); text-align: right; font-variant-numeric: tabular-nums; }
+.tr-facts .v.amber { color: var(--amber); }
 .burn-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: var(--fs-s); color: var(--ink); }
 .burn-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: -1px; }
 

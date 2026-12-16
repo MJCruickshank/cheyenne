@@ -14,6 +14,7 @@ import { shipSection } from './ships.js';
 import { drawPolygon, ringCentroid, ringBox, ringAreaKm2 } from './draw.js';
 import { burnSection } from './burns.js';
 import { ccdSection } from './ccd.js';
+import { lightsSection, ndviSection } from './trends.js';
 import { setLamp } from './hud.js';
 import { $, h, DAY, stamp, dtg, tRel, fmtPos, fmtLat, fmtLon, isoDay, toast } from './util.js';
 
@@ -86,6 +87,28 @@ export function clearMosaic() {
   applyGibs();
   render();
 }
+
+/** Puts one day of a GIBS layer on the board: the night or composite picked on a graph. */
+function showMosaic(def, date) {
+  const c = con();
+  gibs.layer = (c && c.gibs && c.gibs.find((l) => l.layer === def.layer)) || def;
+  gibs.date = date;
+  applyGibs();
+  render();
+  toast(`${gibs.layer.label} ${date} ON THE BOARD`);
+}
+
+/** Opens a fleet's panel and brings one of its sections into view. */
+export function revealSection(cid, id) {
+  setActive(cid);
+  if (view !== 'main') { view = 'main'; S.selected = null; }
+  render();
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ block: 'start' });
+}
+
+/** The latest date worth asking a layer for: composites are published after their period ends. */
+const mosaicLatest = (l) => isoDay(Date.now() - ((l && l.lag) || 0) * DAY);
 
 export function hoverRecord(id) {
   if (S.hovered === id) return;
@@ -342,16 +365,17 @@ function paintSatPositions() {
 }
 
 function gibsSection(c) {
-  const shift = (days) => { gibs.date = isoDay(Date.parse(gibs.date) + days * DAY); applyGibs(); render(); };
+  const step = (gibs.layer && gibs.layer.step) || 1, latest = mosaicLatest(gibs.layer);
+  const shift = (n) => { gibs.date = isoDay(Date.parse(gibs.date) + n * step * DAY); applyGibs(); render(); };
   return h('div', { class: 'sect' },
     h('h3', null, 'DAILY GLOBAL MOSAIC', gibs.layer ? h('span', { class: 'tag amber' }, 'ON BOARD') : null),
     h('div', { class: 'ctl' },
       h('label', { for: 'gibs-date' }, 'DATE (UTC)'),
       h('div', { class: 'inline' },
-        h('button', { title: 'Previous day', onclick: () => shift(-1) }, '◀'),
-        h('input', { id: 'gibs-date', type: 'date', value: gibs.date, max: isoDay(Date.now()),
+        h('button', { title: step > 1 ? `${step} days earlier` : 'Previous day', onclick: () => shift(-1) }, '◀'),
+        h('input', { id: 'gibs-date', type: 'date', value: gibs.date, max: latest,
           onchange: (e) => { if (e.target.value) { gibs.date = e.target.value; applyGibs(); render(); } } }),
-        h('button', { title: 'Next day', disabled: gibs.date >= isoDay(Date.now()), onclick: () => shift(1) }, '▶'),
+        h('button', { title: step > 1 ? `${step} days later` : 'Next day', disabled: isoDay(Date.parse(gibs.date) + step * DAY) > latest, onclick: () => shift(1) }, '▶'),
       ),
       h('label', { for: 'gibs-op' }, 'OPACITY'),
       h('div', { class: 'inline' }, h('input', { id: 'gibs-op', type: 'range', min: 0.1, max: 1, step: 0.05, value: gibs.opacity,
@@ -359,7 +383,11 @@ function gibsSection(c) {
     ),
     h('div', { class: 'vizlist', style: { marginTop: '8px' } }, c.gibs.map((l) => h('div', {
       class: 'viz' + (gibs.layer && gibs.layer.id === l.id ? ' on' : ''), tabindex: 0, role: 'button',
-      onclick: () => { gibs.layer = gibs.layer && gibs.layer.id === l.id ? null : l; applyGibs(); render(); },
+      onclick: () => {
+        gibs.layer = gibs.layer && gibs.layer.id === l.id ? null : l;
+        if (gibs.layer && gibs.date > mosaicLatest(l)) gibs.date = mosaicLatest(l);
+        applyGibs(); render();
+      },
     }, h('span', { class: 'dot' }), h('span', { class: 'vn' }, l.label), h('span', { class: 'vh' }, l.hint)))),
     h('p', { class: 'blurb muted' }, 'TODAY’S MOSAIC FILLS IN AS EACH ORBIT IS PROCESSED. MAX DETAIL ZOOM ' + Math.max(...c.gibs.map((l) => l.level)) + '.'),
   );
@@ -740,6 +768,7 @@ export function render() {
     view = 'main';
     body.replaceChildren(...[
       factsSection(c), satsSection(c), c.gibs ? gibsSection(c) : null,
+      lightsSection(c, render, { mosaic: showMosaic }), ndviSection(c, render, { mosaic: showMosaic }),
       canScan(c) ? scanSection(c) : null, onBoardSection(), eventsSection(c), canScan(c) ? resultsSection(c) : null,
       lapseSection(c), burnsSection(c), ccdsSection(c), cardSection(c), linksSection(c),
     ].flat(Infinity).filter(Boolean));

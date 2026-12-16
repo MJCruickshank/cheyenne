@@ -10,8 +10,8 @@ have already imaged over a place, and what they are scheduled to image next.
   releases, on the globe or as a time-lapse.
 - **Cross-check it with live layers.** Fires, ships, aircraft, earthquakes, weather, cameras and
   Telegram reports on the same map.
-- **Analyse and share it.** Find ships that were not broadcasting, map ground burnt by fires, and
-  make a card to post on social media.
+- **Analyse and share it.** Find ships that were not broadcasting, map ground burnt by fires,
+  graph night lights and vegetation over years, and make a card to post on social media.
 
 ![The board with the globe in natural-colour weather-satellite imagery: located Intel reports across Europe and the Middle East, and Sentinel-2A tracked over East Africa with its details card](docs/screenshots/overview.png)
 
@@ -88,6 +88,10 @@ Then open <http://localhost:8642/>. On Windows, run `python server.py` instead o
 - **[Burn scars](#burn-scars).** Maps burnt ground from Sentinel-2, by date or by severity.
 - **[Coherent change detection](#nisar-coherent-change-detection).** Shows where the ground was
   disturbed between two NISAR radar passes.
+- **[Night lights over time](#night-lights-over-time).** NASA's Black Marble nightly imagery on
+  the globe, and a graph of an area's mean radiance from 2012 to last night.
+- **[Vegetation over time](#vegetation-ndvi-and-its-anomaly).** A graph of an area's NDVI and
+  its anomaly: how far each 16 days sits from the normal for that time of year.
 
 ### Live layers
 
@@ -238,8 +242,8 @@ coordinates are placed on the map.
    point or a drawn area. Right-click the globe and choose `SET FOCUS POINT HERE` or
    `DRAW FOCUS AREA FROM HERE`, or use `POINT` and `AREA` in the scan panel. `LOCATE` finds a place
    name or `lat, lon`. A focus area is searched as a polygon (Sentinel, Landsat and NISAR) or by its
-   bounding box (free releases and tasking plans), and ship detection and burn mapping offer it as
-   their area.
+   bounding box (free releases and tasking plans), and ship detection, burn mapping and the graphs
+   over time offer it as their area.
 3. **Scan.** For Sentinel-2, Sentinel-1, Landsat 8/9 and NISAR the scan lists scenes already
    acquired in the lookback window (or an explicit date range) under `ACQUIRED`, and upcoming passes
    under `TASKING`. For the Vantor and Planet fleets, `ACQUIRED` lists their free releases from all
@@ -269,8 +273,13 @@ coordinates are placed on the map.
    with later ones over a square, a drawn polygon or a whole tile. See [Burn scars](#burn-scars).
 10. **Detect change with NISAR.** After a NISAR scan, the `COHERENT CHANGE` section compares two or
     three passes. See [NISAR coherent change detection](#nisar-coherent-change-detection).
-11. **Watch long jobs.** Ship detection, burn mapping, time-lapses and coherent change detection
-    show their progress in the `ACTIVE PROCESSES` bar above the timeline, where each can be
+11. **Graph an area over time.** Open `VIIRS (JPSS)` for `NIGHT LIGHTS OVER TIME` or
+    `MODIS (TERRA/AQUA)` for `VEGETATION OVER TIME`, or right-click the globe and choose
+    `NIGHT LIGHTS GRAPH HERE` or `VEGETATION (NDVI) GRAPH HERE`. See
+    [Night lights over time](#night-lights-over-time) and
+    [Vegetation (NDVI) and its anomaly](#vegetation-ndvi-and-its-anomaly).
+12. **Watch long jobs.** Ship detection, burn mapping, time-lapses, coherent change detection and
+    the graphs over time show their progress in the `ACTIVE PROCESSES` bar above the timeline, where each can be
     cancelled; a finished job stays there briefly with its result.
 
 **Drawing.** Focus areas, drawn search areas, the ruler and annotations are all drawn the same way:
@@ -283,14 +292,14 @@ or for lines the length and bearing, as you go.
 ![The Layers tab listing a focus area, scan footprints, a Sentinel-2 scene, FIRMS, satellite tracks and four annotations over Suez](docs/screenshots/layers.png)
 
 - **Layers tab.** The third tab of the left panel lists everything drawn on the map, grouped as
-  focus, scan, imagery, analysis (ship detection, burn scars), overlays (FIRMS, earthquakes, AIS,
+  focus, scan, imagery, analysis (ship detection, burn scars, graphs over time), overlays (FIRMS, earthquakes, AIS,
   aircraft, cameras, Intel, satellite tracks) and annotations. Click a name to go to it; `X` removes it.
   `CLEAR ALL LAYERS` removes everything except annotations, which have their own `CLEAR`. Intel
   markers can be hidden here while the monitor keeps running. The tab's counter shows how many
   layers are on the map.
 - **Right-click menu.** Right-click (or Ctrl-click) the globe, or press and hold it on a touch screen, for: set the focus point here, draw a
-  focus area from here, clear the focus, the weather here (now and forecast, or history), measure
-  from here, a note, line, arrow or outline from here, copy the coordinates, and zoom in. A
+  focus area from here, clear the focus, the weather here (now and forecast, or history), a night
+  lights or vegetation graph here, measure from here, a note, line, arrow or outline from here, copy the coordinates, and zoom in. A
   right-drag still rotates the globe.
 - **Ruler.** `RULER` under `OPTIONS` in the top bar (or the right-click menu) measures along one or more legs, following great
   circles, with each leg's length and bearing and the total in kilometres and nautical miles.
@@ -522,6 +531,87 @@ middle of the view.
   section lists the scenes but cannot read them.
 
 `SAVE PNG` saves the overlay and `SHARE CARD` makes a map card.
+
+### Night lights over time
+
+![Night lights over Khartoum: the Black Marble image for a night in July 2022 on the globe, and the mean radiance of a 50 km square from 2012 to 2026 in the VIIRS panel](docs/screenshots/night-lights.png)
+
+Lights seen from orbit at night follow people and power: they fall with blackouts, damage,
+displacement and curfews, and rise with reconstruction, new camps and gas flaring. Open
+`VIIRS (JPSS)` in the `ORBITAL` list (group `DAILY GLOBAL`), or right-click the globe and choose
+`NIGHT LIGHTS GRAPH HERE`.
+
+- **Imagery.** The `DAILY GLOBAL MOSAIC` list has three kinds of night image for any date:
+  - `BLACK MARBLE (NIGHTLY)` from NOAA-20, NOAA-21 or Suomi NPP: NASA's Black Marble product
+    (VNP46A2 and its equivalents), the Day/Night Band corrected for moonlight, atmosphere and
+    viewing angle, with cloudy nights filled from the last clear one. This is the layer to compare
+    between dates.
+  - `NIGHT LIGHTS (DNB)`: the uncorrected radiance of one night, with cloud and moonlight in it.
+  - `NIGHT LIGHTS + CLOUD (BLUE/YELLOW)`: lights in yellow over cloud in blue, to tell a blackout
+    from an overcast night.
+- **Graph.** `NIGHT LIGHTS OVER TIME` graphs the mean radiance, in nW/cm²/sr, of every pixel in
+  the area on each night.
+  - **Area.** A 10, 20, 50 or 100 km square around the focus point (or the middle of the view), a
+    `DRAWN` polygon, or the `FOCUS AREA` when there is one. Pixels are about 500 m at the equator
+    and each is weighted by the ground it covers. At most four map tiles are read per night, so
+    an area more than about 150 km across is read at a coarser zoom; the panel shows the pixel
+    size before you start.
+  - **Satellite.** `NOAA-20` (from January 2018, usually up to last night), `SUOMI NPP` (from
+    January 2012, the longest record, but weeks behind the others) or `NOAA-21` (from February 2023).
+  - **Period.** The last 90 days, 1 year, 3 years or `ALL` of the satellite's record, ending at
+    the board time, so winding the clock back graphs an earlier period. At most 400 nights are
+    read: a longer period is sampled evenly (every 3 nights for 3 years, about every 9 for
+    NOAA-20's whole record) and gets a monthly mean drawn over the nightly line.
+- **Results.** The mean of the latest 30 nights with data, against the first 30 nights of the
+  period and, when the period reaches back that far, against the same nights a year earlier; the
+  dimmest and brightest nights; and how many nights were left out and why. Hover the graph for a
+  night's figure; click it to put that night's Black Marble image on the globe. `SAVE CSV` exports
+  the series and `SAVE PNG` a 1600 × 900 picture of the graph.
+
+A year, or a satellite's whole record, takes 20 to 40 seconds. Nothing needs a key.
+
+**Reading it.** Compare like seasons: snow brightens winter nights, and vegetation, haze and dust
+change through the year. Fires and gas flares are light too. Because cloudy nights repeat the last
+clear one, a change can show a few days late and a long overcast spell draws a flat line. Check a
+fall against the images either side of it before reporting it.
+
+### Vegetation (NDVI) and its anomaly
+
+![NDVI of a 100 km square in southern Zambia from 2022 to 2026 against its 2011 to 2020 normal, with the 2024 drought as a run of bars below normal, and the NDVI image for April 2024 on the globe](docs/screenshots/ndvi-anomaly.png)
+
+NDVI, the Normalized Difference Vegetation Index, (NIR − red) / (NIR + red), measures how green
+the ground is: near 0 for bare soil, 0.2 to 0.5 for grass and crops, up to 0.9 for dense forest.
+What matters is usually not the value but how it compares with a normal year. Open
+`MODIS (TERRA/AQUA)` in the `ORBITAL` list, or right-click the globe and choose
+`VEGETATION (NDVI) GRAPH HERE`.
+
+- **Imagery.** `TERRA NDVI (16-DAY)` and `AQUA NDVI (16-DAY)` in the `DAILY GLOBAL MOSAIC` list
+  show NASA's MODIS vegetation index (MOD13 and MYD13) for any 16-day period since 2000; the date
+  buttons step 16 days at a time.
+- **Graph.** `VEGETATION OVER TIME` graphs the area's mean NDVI in every 16-day composite.
+  - **Area.** As for night lights. Pixels are about 250 m at the equator, coarser for an area
+    more than about 80 km across.
+  - **Satellite.** `TERRA` (composites from day 1, 17, 33... of each year, from 2000) or `AQUA`
+    (from day 9, 25, 41..., from 2002). The two are 8 days out of step, so one can check the other.
+  - **Show.** The last 1, 2 or 5 years, ending at the board time.
+  - **Normal.** The baseline: the 5, 10 or 20 years before the first year shown (fewer when the
+    satellite's record is shorter). For each composite, the normal is the mean NDVI of the same
+    composite in those years, so a March value is compared only with other Marches. The years
+    shown are never part of their own baseline.
+- **Results.** The upper graph shows NDVI as a white line over its normal (dashed) and the range
+  of the baseline years (shaded). The lower graph shows the anomaly, NDVI minus normal, as bars:
+  green above normal, brown below. The readout and the CSV also give the anomaly as a percentage
+  of normal and as a z-score, the anomaly divided by the standard deviation of the baseline years
+  (given when there are at least five). Hover for a composite's figures; click to put that
+  composite on the globe. `SAVE CSV` and `SAVE PNG` export the series and the graph.
+
+Two years against a ten-year normal reads about 275 composites and takes 20 to 40 seconds.
+
+**Reading it.** A run of negative anomalies through a growing season points to drought, crops
+that failed or were not planted, clearing or fire; a single low composite is more often cloud.
+A z-score beyond about ±2 is unusual for the place. Snow and persistent cloud lower NDVI, so
+winter values in snowy places say little about plants. Over a large or mixed area the mean hides
+detail: draw the area around the fields, forest or rangeland in question.
 
 ### Free releases and NISAR
 
@@ -915,6 +1005,8 @@ Cost, limits and privacy:
 | Free very-high-resolution releases | Vantor Open Data Program and Maxar Open Data Program (AWS Open Data), Planet Crisis Response (Source Cooperative); CC BY-NC 4.0 |
 | Tasking plans | ESA Sentinel acquisition plan KML files |
 | Daily global mosaics | NASA GIBS (MODIS, VIIRS) |
+| Night lights (imagery and graphs) | NASA Black Marble nightly radiance (VNP46A2, VJ146A2, VJ246A2) and the VIIRS Day/Night Band, as map tiles and colour maps from NASA GIBS (public, no key) |
+| NDVI (imagery and graphs) | NASA MODIS vegetation indices, 16-day 250 m (MOD13Q1 from Terra, MYD13Q1 from Aqua), as map tiles and colour maps from NASA GIBS (public, no key) |
 | Fire detections | NASA FIRMS near-real-time files (VIIRS on NOAA-20/21, MODIS on Terra/Aqua), cached for 20 minutes |
 | METEO satellite imagery | GOES-East/West GeoColor via NASA GIBS; Meteosat and geostationary-ring mosaics via EUMETSAT EUMETView |
 | METEO wind and temperature | NOAA GFS 1-degree forecasts from the NOAA Open Data Dissemination bucket on AWS (public, no key), cached on disk |
@@ -972,6 +1064,22 @@ feeds, and full-resolution NISAR products.
 - **Burn mapping** uses a fixed dNBR rule, not a trained model, and has not been validated against
   official fire perimeters. Burns on land that was already bare, under thick smoke, or in areas
   under cloud on every date are missed, and flooding or clearing can look like burns.
+- **Night-light and NDVI graphs** are read back from NASA GIBS map tiles, not from the science
+  files, which costs some precision:
+  - A value is known to the width of one colour in the layer's colour map: 0.1 to 0.6 nW/cm²/sr
+    for night lights, 0.005 to 0.01 for NDVI. Means over many pixels are finer than that.
+  - Night lights stop at 38.2 nW/cm²/sr. Brighter pixels, the cores of large cities, are counted
+    as 38.2, so the mean understates them and changes inside them. The board says what share of
+    the area is at that top value; where it is more than a few percent, graph a darker district
+    or use the Black Marble files themselves.
+  - Black Marble fills cloudy nights from the last clear one, so the nightly line is smoother
+    and later than events on the ground. A date with values for under half the area is left out.
+  - NDVI at or below zero (water, some snow) is drawn transparent by GIBS and left out of the
+    mean. The latest composite appears up to two weeks after its 16 days end.
+  - A long night-lights period is sampled, not read in full, so a blackout shorter than the
+    sampling step can be missed: graph a shorter period around it.
+  - NASA's map service now and then answers "not found" for a tile it has. The board asks again,
+    and leaves out any date it cannot read in full instead of averaging part of the area.
 - **Annotations** live in this browser's storage, so they are not shared between browsers or
   machines; export them as GeoJSON to keep or move them.
 - **Local use.** The server has no user accounts. It binds to `127.0.0.1` by default; do not expose
@@ -1041,6 +1149,9 @@ web/js/                Front end as plain ES modules (no bundler)
   ccd.js                 NISAR coherent change detection: scene picks, coherence, overlay and panel
   jobs.js                the Active Processes bar
   burns.js               Sentinel-2 burn-scar mapping across dates, overlay, chart and panel
+  trends.js              night-light and NDVI graphs of an area over time: dates, statistics and panels
+  gibsdata.js            reads values back out of NASA GIBS map tiles: PNG palette decoder, colour maps, area means
+  trendchart.js          the time-series chart: on-screen canvas and PNG export
   draw.js                drawing tool for points, lines and polygons; distance and area helpers
   layers.js              Layers tab, map tools and the right-click menu
   annotations.js         notes, lines, arrows, outlines and ruler measurements
@@ -1083,7 +1194,7 @@ pip install -r requirements-dev.txt
 python -m playwright install chromium     # only for the browser tests
 python -m pyflakes *.py tests             # lint
 python -m pytest -m "not browser"         # unit and server tests, about 2 s
-python -m pytest -m browser               # the board in Chromium, about 30 s
+python -m pytest -m browser               # the board in Chromium, about a minute
 ```
 
 - **Unit tests** (`tests/test_units.py`): host checks, the cache rules, the camera list served while
@@ -1093,7 +1204,8 @@ python -m pytest -m browser               # the board in Chromium, about 30 s
   answers to malformed requests, and the work slots.
 - **Browser tests** (`tests/test_board.py`): the board starts with no page errors, the guide opens
   on first run, the shortcuts and map key work, the phone layout opens its drawer, and share cards
-  render in both looks.
+  render in both looks. The night-light and NDVI graphs are tested with NASA GIBS replaced by
+  made-up tiles, so their figures are known in advance.
 
 Test servers use temporary folders (`CHEYENNE_CACHE` and `CHEYENNE_STATE`), so a test run never
 touches `.cache` or `data/`. GitHub Actions runs the lint and the unit and server tests on Python

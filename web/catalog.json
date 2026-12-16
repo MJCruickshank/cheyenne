@@ -59,7 +59,11 @@
         { "id": "n20-swir", "label": "NOAA-20 FALSE COLOUR (M11-I2-I1)", "layer": "VIIRS_NOAA20_CorrectedReflectance_BandsM11-I2-I1", "level": 9, "ext": "jpg", "hint": "Burn scars red-brown, active fire bright, water black" },
         { "id": "n21-swir", "label": "NOAA-21 FALSE COLOUR (M11-I2-I1)", "layer": "VIIRS_NOAA21_CorrectedReflectance_BandsM11-I2-I1", "level": 9, "ext": "jpg", "hint": "Burn scars red-brown, active fire bright, water black" },
         { "id": "n20-dnb", "label": "NOAA-20 NIGHT LIGHTS (DNB)", "layer": "VIIRS_NOAA20_DayNightBand_At_Sensor_Radiance", "level": 8, "ext": "png", "hint": "Night-time lights: blackouts, displacement, gas flares" },
-        { "id": "n21-dnb", "label": "NOAA-21 NIGHT LIGHTS (DNB)", "layer": "VIIRS_NOAA21_DayNightBand_At_Sensor_Radiance", "level": 8, "ext": "png", "hint": "Night-time lights: blackouts, displacement, gas flares" }
+        { "id": "n21-dnb", "label": "NOAA-21 NIGHT LIGHTS (DNB)", "layer": "VIIRS_NOAA21_DayNightBand_At_Sensor_Radiance", "level": 8, "ext": "png", "hint": "Night-time lights: blackouts, displacement, gas flares" },
+        { "id": "n20-bm", "label": "NOAA-20 BLACK MARBLE (NIGHTLY)", "layer": "VIIRS_NOAA20_GapFilled_BRDF_Corrected_DayNightBand_Radiance", "level": 8, "ext": "png", "lag": 1, "hint": "Night lights with moonlight and cloud removed: the layer the graph below reads" },
+        { "id": "n21-bm", "label": "NOAA-21 BLACK MARBLE (NIGHTLY)", "layer": "VIIRS_NOAA21_GapFilled_BRDF_Corrected_DayNightBand_Radiance", "level": 8, "ext": "png", "lag": 1, "hint": "Night lights with moonlight and cloud removed" },
+        { "id": "npp-bm", "label": "SUOMI NPP BLACK MARBLE (NIGHTLY)", "layer": "VIIRS_SNPP_GapFilled_BRDF_Corrected_DayNightBand_Radiance", "level": 8, "ext": "png", "lag": 1, "hint": "The longest record, from 2012. Runs weeks behind the others" },
+        { "id": "n20-dnb-m15", "label": "NOAA-20 NIGHT LIGHTS + CLOUD (BLUE/YELLOW)", "layer": "VIIRS_NOAA20_DayNightBand_AtSensor_M15", "level": 8, "ext": "jpg", "hint": "Lights yellow, cloud blue: tells a blackout from an overcast night" }
       ],
       "links": [
         { "label": "NASA WORLDVIEW", "url": "https://worldview.earthdata.nasa.gov/" },
@@ -76,7 +80,9 @@
         { "id": "terra-true", "label": "TERRA TRUE COLOUR (AM PASS)", "layer": "MODIS_Terra_CorrectedReflectance_TrueColor", "level": 9, "ext": "jpg", "hint": "Morning overpass ~10:30 local" },
         { "id": "aqua-true", "label": "AQUA TRUE COLOUR (PM PASS)", "layer": "MODIS_Aqua_CorrectedReflectance_TrueColor", "level": 9, "ext": "jpg", "hint": "Afternoon overpass ~13:30 local" },
         { "id": "terra-721", "label": "TERRA FALSE COLOUR (7-2-1)", "layer": "MODIS_Terra_CorrectedReflectance_Bands721", "level": 9, "ext": "jpg", "hint": "Burn scars, flood water, vegetation" },
-        { "id": "aqua-721", "label": "AQUA FALSE COLOUR (7-2-1)", "layer": "MODIS_Aqua_CorrectedReflectance_Bands721", "level": 9, "ext": "jpg", "hint": "Burn scars, flood water, vegetation" }
+        { "id": "aqua-721", "label": "AQUA FALSE COLOUR (7-2-1)", "layer": "MODIS_Aqua_CorrectedReflectance_Bands721", "level": 9, "ext": "jpg", "hint": "Burn scars, flood water, vegetation" },
+        { "id": "terra-ndvi", "label": "TERRA NDVI (16-DAY)", "layer": "MODIS_Terra_L3_NDVI_16Day", "level": 9, "ext": "png", "step": 16, "lag": 28, "hint": "Vegetation greenness, best view in 16 days: the layer the graph below reads" },
+        { "id": "aqua-ndvi", "label": "AQUA NDVI (16-DAY)", "layer": "MODIS_Aqua_L3_NDVI_16Day", "level": 9, "ext": "png", "step": 16, "lag": 28, "hint": "Same, 8 days out of step with Terra" }
       ],
       "links": [
         { "label": "NASA WORLDVIEW", "url": "https://worldview.earthdata.nasa.gov/" },

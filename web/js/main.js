@@ -23,6 +23,7 @@ import { initTether } from './tether.js';
 import { initShips } from './ships.js';
 import { initBurns } from './burns.js';
 import { initCcd } from './ccd.js';
+import { initTrends } from './trends.js';
 import { initDraw } from './draw.js';
 import { initAnnotations } from './annotations.js';
 import { initLayers } from './layers.js';
@@ -125,6 +126,7 @@ async function boot() {
   initShips();
   initBurns();
   initCcd();
+  initTrends();
   initDraw();
   initAnnotations();
   initUI();
