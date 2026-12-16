@@ -6,7 +6,7 @@ import { S, on, emit } from './state.js';
 import { every } from './schedule.js';
 import { map } from './globe.js';
 import { presetsFor } from './viz.js';
-import { setActive, setTarget, setTargetArea, unrenderScene, mosaicInfo, clearMosaic } from './mission.js';
+import { setActive, setTarget, setTargetArea, unrenderScene, mosaicInfo, clearMosaic, revealSection, render as renderMission } from './mission.js';
 import { firms, setFirms } from './firms.js';
 import { ais, setAis } from './ais.js';
 import { adsb, setAdsb } from './adsb.js';
@@ -18,9 +18,10 @@ import { intelLayerInfo, setIntelMarkers, showTab } from './intel.js';
 import { det, clearDetections, CLS } from './ships.js';
 import { burn, clearBurns } from './burns.js';
 import { ccdSummary, clearCcd } from './ccd.js';
+import { lights, ndvi, trendInfo, clearLights, clearNdvi } from './trends.js';
 import { notes, COLOURS, startTool, openAnnotation, removeAnnotation, clearAnnotations, exportAnnotations, importAnnotations, annotationLabel, KINDS } from './annotations.js';
 import { drawPolygon, pickPoint, ringAreaKm2, ringBox } from './draw.js';
-import { $, h, toast, fmtPos, stamp } from './util.js';
+import { $, h, toast, fmtPos, stamp, pointInGeom } from './util.js';
 
 const BASEMAP = { vector: 'VECTOR BOARD', imagery: 'SATELLITE MOSAIC (ESRI)', meteo: 'METEO' };
 
@@ -29,6 +30,12 @@ const BASEMAP = { vector: 'VECTOR BOARD', imagery: 'SATELLITE MOSAIC (ESRI)', me
 async function focusArea(seed = null) {
   const ring = await drawPolygon('FOCUS AREA', 2000, seed);
   if (ring) { setTargetArea(ring); toast(`FOCUS AREA SET: ${Math.round(ringAreaKm2(ring)).toLocaleString('en')} KM²`); }
+}
+
+/** Opens a graph-over-time section for a place: the focus area when the place is inside it, else a new focus point. */
+function trendHere(pt, cid, sect) {
+  if (!(S.targetArea && pointInGeom(pt, { type: 'Polygon', coordinates: [S.targetArea] }))) setTarget(pt);
+  revealSection(cid, sect);
 }
 
 function focusPoint(pt) {
@@ -84,6 +91,10 @@ function rows() {
     add('ANALYSIS', 'BURN SCARS', `${r.totalKm2.toFixed(r.totalKm2 < 10 ? 2 : 1)} KM² ${r.steps[0].day} TO ${r.steps[r.steps.length - 1].day}`,
       { color: '#ff7a1a', go: () => map.fitBounds([[r.box[0], r.box[1]], [r.box[2], r.box[3]]], { padding: 60, duration: 1200 }), clear: () => { clearBurns(); burn.poly = null; if (burn.half === 'poly') burn.half = 10; } });
   } else if (burn.poly) add('ANALYSIS', 'BURN MAPPING AREA (DRAWN)', `${Math.round(ringAreaKm2(burn.poly))} KM²`, { color: '#ff7a1a', clear: () => { burn.poly = null; if (burn.half === 'poly') burn.half = 10; clearBurns(); } });
+  for (const [st, label, color, wipe, cid, sect] of [[lights, 'NIGHT LIGHTS GRAPH', '#ffe08a', clearLights, 'viirs', 'sect-lights'], [ndvi, 'NDVI GRAPH', '#7ddc6e', clearNdvi, 'modis', 'sect-ndvi']]) {
+    const t = trendInfo(st);
+    if (t) add('ANALYSIS', label, t.detail, { color, go: () => { map.fitBounds([[t.box[0], t.box[1]], [t.box[2], t.box[3]]], { padding: 80, maxZoom: 11, duration: 1200 }); revealSection(cid, sect); }, clear: () => { wipe(); renderMission(); } });
+  }
   const cc = ccdSummary(null);
   if (cc) add('ANALYSIS', 'NISAR COHERENT CHANGE', cc.ref ? `${cc.changeKm2.toFixed(2)} KM² LOST ${cc.before} TO ${cc.after}` : `MEAN COHERENCE ${cc.meanEvt.toFixed(2)} ${cc.before} TO ${cc.after}`,
     { color: '#ff9ec4', go: () => map.fitBounds([[cc.box[0], cc.box[1]], [cc.box[2], cc.box[3]]], { padding: 60, duration: 1200 }), clear: clearCcd });
@@ -195,6 +206,9 @@ function openMenu(e) {
     h('div', { class: 'cm-group' }, 'WEATHER'),
     item('WEATHER HERE: NOW AND FORECAST', () => openWeather(pt, x0, y0, 'now')),
     item('WEATHER HISTORY HERE', () => openWeather(pt, x0, y0, 'history')),
+    h('div', { class: 'cm-group' }, 'CHANGE OVER TIME'),
+    item('NIGHT LIGHTS GRAPH HERE', () => trendHere(pt, 'viirs', 'sect-lights')),
+    item('VEGETATION (NDVI) GRAPH HERE', () => trendHere(pt, 'modis', 'sect-ndvi')),
     h('div', { class: 'cm-group' }, 'MEASURE AND ANNOTATE'),
     item('MEASURE FROM HERE', () => startTool('measure', pt)),
     item('NOTE HERE', () => startTool('note', pt)),
