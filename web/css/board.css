@@ -984,7 +984,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 4px; text-align: cent
   #topbar > .ctlgroup:not(#time-group) { order: 6; }
   #topbar > .ctlgroup:last-child { order: 7; }
   .timectl button, .mapctl button { padding: 3px 5px; font-size: var(--fs-s); }
-  #btn-card, #btn-guide { display: none; }
+  #btn-card, #btn-inv, #btn-guide { display: none; }
   #options-menu .phone-only { display: grid !important; }
   #links-menu { position: fixed; top: calc(var(--top) + 4px); left: 8px; right: 8px; width: auto; }
   /* pinned to the screen, not to its button: on a narrow screen the button can wrap to the left edge */
@@ -1040,4 +1040,82 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 4px; text-align: cent
 @media (max-width: 820px) {
   .panel.movable > .panel-head { cursor: default; touch-action: auto; }
   #tethers { display: none; }
+}
+
+/* ------------------------------------------------------------------ investigations */
+#inv { position: fixed; inset: 0; z-index: 68; display: grid; padding: 18px; background: rgba(1, 6, 8, 0.74); }
+#inv[hidden] { display: none; }
+#inv.dragging { user-select: none; cursor: grabbing; }
+.inv-box.panel { position: relative; inset: auto; width: auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel-solid); border-color: var(--line-hi); }
+.inv-tools { display: flex; gap: 6px; align-items: center; margin-left: auto; min-width: 0; }
+.inv-tools select { width: 250px; }
+#inv button.warn { border-color: var(--red); color: var(--red); }
+.inv-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+
+.inv-tray { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow-y: auto; border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.inv-sub { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-size: var(--fs-l); letter-spacing: 0.14em; color: var(--ink-hi); }
+.inv-sub span { font-family: var(--mono); font-size: var(--fs-xs); letter-spacing: 0.1em; color: var(--ink-dim); }
+.inv-note { margin: 0; font-size: var(--fs-s); line-height: 1.5; color: var(--ink-dim); }
+.inv-note.warn { color: var(--amber); }
+.inv-tray-card { flex: none; display: grid; gap: 4px; padding: 5px; border: 1px solid var(--line-hi); background: rgba(0, 0, 0, 0.35); cursor: grab; user-select: none; }
+.inv-tray-card.placed { border-color: var(--line); }
+.inv-tray-card.placed img { opacity: 0.45; }
+.inv-tray-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; touch-action: none; }
+.inv-tray-card .meta { display: grid; gap: 1px; min-width: 0; font-size: var(--fs-s); }
+.inv-tray-card .kind { font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--amber); }
+.inv-tray-card b, .inv-tray-card .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-tray-card b { font-weight: 500; color: var(--ink-hi); text-transform: uppercase; }
+.inv-tray-card .d { font-size: var(--fs-xs); color: var(--ink-dim); }
+.inv-tray-card .acts { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.inv-tray-card .acts button { padding: 1px 6px; font-size: var(--fs-xs); }
+.inv-tray-card .at { letter-spacing: 0.1em; color: var(--ink-dim); }
+
+.inv-space { min-width: 0; padding: 14px 18px 18px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.inv-top { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.inv-title { flex: 1 1 auto; padding: 6px 8px !important; font-family: var(--display); font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; }
+.inv-byline { display: flex; align-items: center; gap: 6px; }
+.inv-logo { flex: none; width: 38px; height: 38px; padding: 0; overflow: hidden; border-radius: 50%; font-size: var(--fs-xs); color: var(--ink-dim); }
+.inv-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.inv-handle { width: 240px; text-transform: none; letter-spacing: 0.02em; }   /* handles are shown as written, as on the exports */
+.inv-block { display: grid; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--line-hi); background: rgba(0, 0, 0, 0.35); }
+.inv-block label { font-size: var(--fs-s); letter-spacing: 0.16em; color: var(--amber); }
+#inv textarea { display: block; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 0; background: rgba(0, 0, 0, 0.5); color: var(--ink-hi); font: inherit; font-size: 13px; line-height: 1.45; letter-spacing: 0; resize: vertical; }
+#inv textarea::placeholder { color: var(--ink-mute); letter-spacing: 0.06em; }
+#inv textarea:focus-visible { outline: 1px solid var(--amber); outline-offset: 1px; }
+#inv #inv-question { font-size: 16px; }
+
+/* the line of inquiry: cards are placed by script on a grid that snakes, the line runs under them */
+.inv-line { position: relative; }
+.inv-path { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; pointer-events: none; }
+.inv-path > path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 0 4px rgba(143, 245, 221, 0.5)); }
+.inv-path g path { fill: var(--amber); }
+.inv-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border: 1px dashed var(--line-hi); background: var(--panel-solid); font-size: var(--fs-s); letter-spacing: 0.14em; color: var(--ink-dim); white-space: nowrap; }
+.inv-hint[hidden] { display: none; }
+.inv-card { position: absolute; left: 0; top: 0; width: 280px; height: 272px; display: flex; flex-direction: column; border: 1px solid var(--line-hi); background: var(--panel-solid); transition: transform 0.22s ease, opacity 0.15s; }
+.inv-card.ghost { opacity: 0.4; border-style: dashed; border-color: var(--amber); }
+.inv-card-head { flex: none; height: 28px; display: flex; align-items: center; gap: 2px; padding-right: 2px; border-bottom: 1px solid var(--line); }
+.inv-card-head .n { align-self: stretch; display: grid; place-items: center; padding: 0 7px; background: var(--amber); color: var(--bg); font-size: var(--fs-m); font-weight: 600; }
+.inv-card-head .t { flex: 1 1 auto; min-width: 0; padding: 2px 4px !important; border: 0 !important; background: transparent !important; font-family: var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
+.inv-card-head .mv { padding: 0 3px; border: 0; font-size: 10px; color: var(--ink-dim); }
+.inv-card-img { flex: none; height: 158px; background: #000; cursor: grab; touch-action: none; }
+.inv-card-img img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+#inv .inv-card textarea { flex: 1 1 auto; min-height: 0; border: 0; border-top: 1px solid var(--line); font-size: 12px; resize: none; }
+.inv-ghost { position: fixed; left: 0; top: 0; z-index: 5; width: 160px; border: 1px solid var(--amber); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); opacity: 0.92; pointer-events: none; }
+.inv-ghost img { display: block; width: 100%; }
+@media (prefers-reduced-motion: reduce) { .inv-card { transition: none; } }
+
+/* export dialog: the images stacked in a scrolling column */
+.ix-preview { display: grid; gap: 10px; justify-items: center; width: 100%; max-height: calc(min(860px, 100vh - 32px) - 175px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.c-preview .ix-preview img { max-height: none; }
+/* One column: the preview scrolls inside itself, so its row must be told its full height, and it is kept short enough to leave the controls in view. */
+@media (max-width: 900px) { .c-body { grid-auto-rows: max-content; } .ix-preview { max-height: 44vh; } }
+
+@media (max-width: 820px) {
+  #inv { padding: 0; }
+  .inv-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .inv-tray { flex-direction: row; align-items: flex-start; max-height: 200px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); }
+  .inv-tray > * { flex: 0 0 150px; }
+  .inv-tools select { width: 110px; }
+  .inv-top { flex-wrap: wrap; }
+  .inv-space { padding: 10px; }
 }

@@ -11,6 +11,7 @@ import { presetsFor } from './viz.js';
 import { drawScene, creditFor, coverage, mercY, widthKm } from './frames.js';
 import { h, toast, isoDay } from './util.js';
 import { startJob } from './jobs.js';
+import { traceButton } from './investigations.js';
 import { GIFEncoder, quantize, applyPalette } from '../vendor/gifenc-1.0.3.esm.js';
 
 const MAX_FRAMES = 60;
@@ -174,6 +175,16 @@ function seg(options, current, onPick) {
 }
 
 /** The TIME-LAPSE section of the mission panel. `scenes` are the acquired scenes of the last scan. */
+/** The time-lapse's first frame as a trace for an investigation, which holds still pictures. */
+async function firstFrame() {
+  const img = new Image();
+  img.src = tl.url;
+  await img.decode();
+  const canvas = h('canvas', { width: img.naturalWidth, height: img.naturalHeight });
+  canvas.getContext('2d').drawImage(img, 0, 0);
+  return { kind: 'timelapse', title: 'TIME-LAPSE (FIRST FRAME)', detail: `${tl.frames} FRAMES, ${tl.used[0]} TO ${tl.used[tl.used.length - 1]}`, canvas };
+}
+
 export function timelapseSection(con, aoi, scenes, rerender) {
   if (!aoi || aoi.type === 'global' || scenes.length < 2) return null;
   const presets = presetsFor(scenes[0].collection, scenes[0].props);
@@ -205,5 +216,6 @@ export function timelapseSection(con, aoi, scenes, rerender) {
     tl.note ? noteEl : null,
     tl.url && !busy ? h('div', { class: 'tl-preview' }, h('img', { src: tl.url, alt: `Time-lapse of ${tl.frames} frames` })) : null,
     tl.url && !busy ? h('div', { class: 'btnrow' }, h('a', { class: 'tag', style: { textAlign: 'center', lineHeight: '20px', flex: '1' }, href: tl.url, download: tl.name }, 'SAVE GIF')) : null,
+    tl.url && !busy ? h('div', { class: 'btnrow' }, traceButton(firstFrame, { class: 'wide' })) : null,
   );
 }

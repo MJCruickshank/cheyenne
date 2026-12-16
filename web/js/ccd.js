@@ -174,12 +174,18 @@ function boxSum(src, W, H, L) {
   return out;
 }
 
-/** Coherence of two complex images (interleaved re, im) over an L x L window, and their mean intensity. */
+/**
+ * Coherence of two complex images (interleaved re, im) over an L x L window, and their mean intensity.
+ * Products mark pixels without data as NaN. Those count as zero in the window sums, as the running
+ * sums would otherwise carry one NaN along its whole row and column, and their own coherence is NaN.
+ */
 export function coherence(a, b, W, H, L) {
   const N = W * H;
   const re = new Float32Array(N), im = new Float32Array(N), pa = new Float32Array(N), pb = new Float32Array(N);
+  const gap = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const ar = a[2 * i], ai = a[2 * i + 1], br = b[2 * i], bi = b[2 * i + 1];
+    if (!(Number.isFinite(ar) && Number.isFinite(ai) && Number.isFinite(br) && Number.isFinite(bi))) { gap[i] = 1; continue; }
     re[i] = ar * br + ai * bi;
     im[i] = ai * br - ar * bi;
     pa[i] = ar * ar + ai * ai;
@@ -189,7 +195,7 @@ export function coherence(a, b, W, H, L) {
   const gamma = new Float32Array(N), power = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const d = Math.sqrt(sa[i] * sb[i]);
-    gamma[i] = d > 0 && Number.isFinite(d) ? Math.min(1, Math.hypot(sr[i], si[i]) / d) : NaN;
+    gamma[i] = !gap[i] && d > 0 && Number.isFinite(d) ? Math.min(1, Math.hypot(sr[i], si[i]) / d) : NaN;
     power[i] = (sa[i] + sb[i]) / 2;
   }
   return { gamma, power };
@@ -277,6 +283,7 @@ async function run(list, rerender) {
         if (refc.gamma[i] >= STABLE && refc.gamma[i] - evt.gamma[i] >= LOSS) change[i] = 1;
       } else if (evt.gamma[i] < LOW) change[i] = 1;
     }
+    if (!nOk) throw new Error('no part of the area has radar signal in all the scenes: try a larger area or another track');
     despeckle(change, W, H, Math.max(4, Math.round(2000 / (px * Math.abs(dy)))));
     let nChange = 0;
     for (let i = 0; i < N; i++) nChange += change[i];
