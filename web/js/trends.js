@@ -26,6 +26,7 @@ import { startJob } from './jobs.js';
 import { boxAround } from './frames.js';
 import { drawPolygon, ringBox, ringAreaKm2, ringWidthKm } from './draw.js';
 import { h, toast, isoDay, dmy, fmtPos, DAY } from './util.js';
+import { traceButton } from './investigations.js';
 
 const AREAS = [[5, '10 KM'], [10, '20 KM'], [25, '50 KM'], [50, '100 KM'], ['poly', 'DRAWN']];
 const MAX_POLY_KM = 2000;
@@ -248,14 +249,17 @@ function lightCsv(r) {
   `cheyenne_night_lights_${place(r.area)}_${r.samples[0].date}_${r.samples[r.samples.length - 1].date}.csv`);
 }
 
-async function lightImage(r) {
+/** The night-lights graph as a picture: { blob, name, title, detail }. */
+async function lightPicture(r) {
   const a = r.samples[0], z = r.samples[r.samples.length - 1];
-  save(await trendPng(lightSpec(r, {}), {
+  const blob = await trendPng(lightSpec(r, {}), {
     title: `NIGHT LIGHTS  ${fmtPos(r.area.mid, 3)}`,
     lines: [`MEAN RADIANCE OF ${r.area.short}`, `${dmy(a.t)} TO ${dmy(z.t)}   ${SATS[r.sat].label} VIIRS DAY/NIGHT BAND`],
     credit: 'NASA BLACK MARBLE NIGHTLY RADIANCE (MOONLIGHT-CORRECTED, GAP-FILLED) VIA NASA GIBS',
-  }), `cheyenne_night_lights_${place(r.area)}_${a.date}_${z.date}.png`);
+  });
+  return { blob, name: `cheyenne_night_lights_${place(r.area)}_${a.date}_${z.date}.png`, kind: 'graph', title: 'NIGHT LIGHTS OVER TIME', detail: `${r.area.short}, ${dmy(a.t)} TO ${dmy(z.t)}` };
 }
+const lightImage = async (r) => { const p = await lightPicture(r); save(p.blob, p.name); };
 
 function seg(options, current, onPick) {
   return h('div', { class: 'seg' }, options.map(([val, label, title]) => h('button', { class: val === current ? 'on' : '', title, onclick: () => onPick(val) }, label)));
@@ -310,6 +314,7 @@ export function lightsSection(con, rerender, hooks = {}) {
         h('button', { onclick: () => lightCsv(r) }, 'SAVE CSV'),
         h('button', { onclick: () => lightImage(r) }, 'SAVE PNG'),
         h('button', { onclick: () => { clearLights(); rerender(); } }, 'CLEAR')),
+      h('div', { class: 'btnrow' }, traceButton(() => lightPicture(r), { class: 'wide' })),
       h('div', { class: 'note', style: { padding: '6px 0 0' } },
         'NASA BLACK MARBLE: MOONLIGHT, ATMOSPHERE AND VIEWING ANGLE CORRECTED; A CLOUDY NIGHT REPEATS THE LAST CLEAR ONE, SO CHANGES CAN SHOW A FEW DAYS LATE. SNOW COVER AND FIRES BRIGHTEN A NIGHT. COMPARE LIKE SEASONS, AND CHECK A FALL AGAINST THE IMAGERY.'),
     ] : null,
@@ -427,14 +432,17 @@ function ndviCsv(r) {
   `cheyenne_ndvi_${place(r.area)}_${r.points[0].date}_${r.points[r.points.length - 1].date}.csv`);
 }
 
-async function ndviImage(r) {
+/** The NDVI graph as a picture: { blob, name, title, detail }. */
+async function ndviPicture(r) {
   const a = r.points[0], z = r.points[r.points.length - 1];
-  save(await trendPng(ndviSpec(r, {}), {
+  const blob = await trendPng(ndviSpec(r, {}), {
     title: `VEGETATION (NDVI)  ${fmtPos(r.area.mid, 3)}`,
     lines: [`MEAN NDVI OF ${r.area.short}`, `${dmy(a.t)} TO ${dmy(z.t + PERIOD)}   ${SOURCES[r.src].label} MODIS 16-DAY COMPOSITES` + (r.hasNormal ? `   NORMAL: THE SAME COMPOSITE IN ${r.y0}-${r.y1}` : '')],
     credit: `NASA MODIS VEGETATION INDICES (${r.src === 'terra' ? 'MOD13' : 'MYD13'}, 16-DAY, 250 M) VIA NASA GIBS`,
-  }), `cheyenne_ndvi_${place(r.area)}_${a.date}_${z.date}.png`);
+  });
+  return { blob, name: `cheyenne_ndvi_${place(r.area)}_${a.date}_${z.date}.png`, kind: 'graph', title: r.hasNormal ? 'NDVI AND ITS ANOMALY' : 'NDVI OVER TIME', detail: `${r.area.short}, ${dmy(a.t)} TO ${dmy(z.t + PERIOD)}` };
 }
+const ndviImage = async (r) => { const p = await ndviPicture(r); save(p.blob, p.name); };
 
 /** The VEGETATION OVER TIME section of the MODIS panel. `hooks.mosaic(layer, date)` shows a composite on the map. */
 export function ndviSection(con, rerender, hooks = {}) {
@@ -477,6 +485,7 @@ export function ndviSection(con, rerender, hooks = {}) {
         h('button', { onclick: () => ndviCsv(r) }, 'SAVE CSV'),
         h('button', { onclick: () => ndviImage(r) }, 'SAVE PNG'),
         h('button', { onclick: () => { clearNdvi(); rerender(); } }, 'CLEAR')),
+      h('div', { class: 'btnrow' }, traceButton(() => ndviPicture(r), { class: 'wide' })),
       h('div', { class: 'note', style: { padding: '6px 0 0' } },
         (r.hasNormal ? `NORMAL IS THE MEAN OF THE SAME 16-DAY COMPOSITE IN ${r.y0}-${r.y1}; THE BAND IS ITS RANGE; Z IS THE ANOMALY IN STANDARD DEVIATIONS OF THOSE YEARS. ` : '')
         + 'EACH COMPOSITE KEEPS THE BEST VIEW OF EVERY 250 M PIXEL IN 16 DAYS. SNOW AND PERSISTENT CLOUD STILL LOWER NDVI, SO WINTER VALUES IN SNOWY PLACES SAY LITTLE ABOUT PLANTS. PIXELS AT OR BELOW ZERO (WATER, SOME SNOW) ARE LEFT OUT OF THE MEAN.'),

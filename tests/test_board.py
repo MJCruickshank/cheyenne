@@ -4,6 +4,7 @@ Browser smoke tests: the board in headless Chromium against a real server. They 
 connection for map tiles and orbital elements. Run them alone with: pytest -m browser
 """
 
+import math
 import re
 
 import pytest
@@ -49,6 +50,28 @@ def test_board_starts_cleanly(browser, board):
     page.wait_for_selector("#boot", state="detached", timeout=30000)
     assert page.is_visible("#btn-links")
     assert page.eval_on_selector_all("#pane-assets .asect", "s => s.every(x => !x.classList.contains('open'))")
+    assert errors == []
+    context.close()
+
+
+def test_coherence_ignores_pixels_without_data(browser, board):
+    """NISAR products mark pixels with no data as NaN: they must not spread through the window sums."""
+    context, page, errors = open_board(browser, board)
+    got = page.evaluate("""async () => {
+      const { coherence } = await import('/js/ccd.js');
+      const W = 40, H = 30, a = new Float32Array(2 * W * H), b = new Float32Array(2 * W * H);
+      for (let i = 0; i < W * H; i++) {                   // b is a with its phase turned: fully coherent
+        const re = 1 + (i % 7), im = (i % 5) - 2;
+        a[2 * i] = re; a[2 * i + 1] = im; b[2 * i] = -im; b[2 * i + 1] = re;
+      }
+      a[0] = NaN; b[2 * (15 * W + 20) + 1] = NaN;      // a corner and a pixel in the middle without data
+      const { gamma } = coherence(a, b, W, H, 5);
+      let nan = 0, low = 0;
+      for (const g of gamma) { if (Number.isNaN(g)) nan++; else if (g < 0.999) low++; }
+      return { nan, low, corner: gamma[0], middle: gamma[15 * W + 20] };
+    }""")
+    assert got["nan"] == 2 and got["low"] == 0                # only the two empty pixels lack a value
+    assert math.isnan(got["corner"]) and math.isnan(got["middle"])
     assert errors == []
     context.close()
 
@@ -112,6 +135,11 @@ def test_share_card_in_both_looks(browser, board):
     page.click(".c-side button:has-text('LIGHT PAPER')")
     page.wait_for_selector(".c-status.done", timeout=90000)
     assert "PNG" in page.inner_text(".c-status")
+    page.click("#modal button:text-is('ADD TO INVESTIGATION')")       # the card becomes a trace, and the dialog closes
+    page.wait_for_selector("#modal", state="hidden")
+    page.click("#btn-inv")
+    page.wait_for_selector("#inv .inv-tray-card")
+    assert page.inner_text("#inv .inv-tray-card .kind") == "SHARE CARD" and page.inner_text("#inv .inv-tray-card b") == "MAP VIEW"
     assert errors == []
     context.close()
 
@@ -351,6 +379,12 @@ def test_night_lights_are_graphed_over_the_focus(browser, board):
 
     page.locator("#sect-lights .tr-chart").click()                    # a click puts that night on the map
     page.wait_for_function("document.querySelector('#mission .viz.on .vn')?.textContent === 'NOAA-20 BLACK MARBLE (NIGHTLY)'", timeout=10000)
+
+    page.click("#sect-lights button:text-is('ADD TO INVESTIGATION')")  # the graph becomes a trace of an investigation
+    page.wait_for_function("document.querySelector('#toasts').textContent.includes('ADDED TO')", timeout=10000)
+    page.click("#btn-inv")
+    page.wait_for_selector("#inv .inv-tray-card")
+    assert page.inner_text("#inv .inv-tray-card .kind") == "GRAPH" and page.inner_text("#inv .inv-tray-card b") == "NIGHT LIGHTS OVER TIME"
     assert errors == []
     context.close()
 
@@ -380,6 +414,147 @@ def test_ndvi_is_graphed_against_its_normal(browser, board):
     dates = {date for _, date in asked}
     assert len(dates) == shown * 6                                    # the year shown and the same composites of five more
     assert {d[5:] for d in dates if d[5:7] == "01"} == {"01-01", "01-17"}     # Terra's composites start on day 1, 17, 33...
+    assert errors == []
+    context.close()
+
+
+# ---------------------------------------------------------------- investigations
+
+ADD_TRACE = """async ([title, hue]) => {
+  const m = await import('/js/investigations.js');
+  const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 450 });
+  const g = canvas.getContext('2d');
+  g.fillStyle = `hsl(${hue} 60% 30%)`; g.fillRect(0, 0, 800, 450);
+  await m.addTrace({ kind: 'card', title, detail: 'A TEST PLACE', canvas });
+}"""
+
+
+def line_of(page):
+    """The traces on the line of inquiry, in order: [number shown, title]."""
+    page.wait_for_timeout(350)                                        # saves and the tray follow a change
+    cards = page.eval_on_selector_all("#inv .inv-card", "els => els.map(e => [e.querySelector('.n').textContent, e.querySelector('.t').value])")
+    return [title for _, title in sorted(cards)]
+
+
+def png_size(data):
+    import struct
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">II", data[16:24])
+
+
+def test_an_investigation_is_built_arranged_kept_and_exported(browser, board, tmp_path):
+    import io
+    import zipfile
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    context.add_init_script(SEEN)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(board.url)
+    page.wait_for_function("window.cheyenne && window.cheyenne.S", timeout=90000)
+    dismiss_intel_prompt(page)
+    page.wait_for_selector("#boot", state="detached", timeout=30000)
+    for title, hue in (("FIRST", 0), ("SECOND", 120), ("THIRD", 240)):
+        page.evaluate(ADD_TRACE, [title, hue])
+
+    page.click("#btn-inv")                                            # the popover: traces wait in the tray
+    page.wait_for_selector("#inv:not([hidden]) .inv-title")
+    assert page.locator("#inv .inv-tray-card").count() == 3 and page.locator("#inv .inv-card").count() == 0
+    assert page.is_visible("#inv .inv-hint")
+    page.fill("#inv .inv-title", "Test case")
+    page.fill("#inv .inv-handle", "@tester")
+    page.fill("#inv-question", "Does it work?")
+    page.fill("#inv-conclusions", "It does.\n\nMostly.")
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(palette_png([bytes([1]) * 32] * 32, [(0, 0, 0), (255, 179, 0)]))
+    page.set_input_files("#inv .inv-byline input[type=file]", str(logo))
+    page.wait_for_selector("#inv .inv-logo img")
+    assert page.inner_text("#inv .inv-tools select option:checked") == "TEST CASE"     # the picker follows the title
+
+    def place(title):
+        page.click("#inv .inv-tray-card:has(b:text-is('%s')) button:text-is('PLACE')" % title)
+
+    place("FIRST")
+    place("SECOND")
+    assert line_of(page) == ["FIRST", "SECOND"]
+    thumb = page.locator("#inv .inv-tray-card:has(b:text-is('THIRD')) img").bounding_box()
+    first = page.locator("#inv .inv-card:has(.n:text-is('01'))").bounding_box()   # drag the third from the tray onto the first slot
+    page.mouse.move(thumb["x"] + 30, thumb["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(thumb["x"] + 60, thumb["y"] + 50, steps=3)
+    page.mouse.move(first["x"] + first["width"] / 2, first["y"] + first["height"] / 2, steps=8)
+    assert page.locator("#inv .inv-card.ghost").count() == 1          # its place is shown before it is dropped
+    page.mouse.up()
+    assert line_of(page) == ["THIRD", "FIRST", "SECOND"]
+    third, second = (page.locator("#inv .inv-card:has(.n:text-is('%s'))" % n).bounding_box() for n in ("01", "03"))
+    page.mouse.move(third["x"] + 140, third["y"] + 100)               # drag along the line by its picture: first to last
+    page.mouse.down()
+    page.mouse.move(third["x"] + 180, third["y"] + 110, steps=3)
+    page.mouse.move(second["x"] + 140, second["y"] + 130, steps=8)
+    page.mouse.up()
+    assert line_of(page) == ["FIRST", "SECOND", "THIRD"]
+    page.click("#inv .inv-card:has(.n:text-is('03')) button[title='Earlier in the line']")
+    assert line_of(page) == ["FIRST", "THIRD", "SECOND"]
+    page.click("#inv .inv-card:has(.n:text-is('03')) button[title^='Take off the line']")
+    assert line_of(page) == ["FIRST", "THIRD"]
+    assert page.locator("#inv .inv-tray-card.placed").count() == 2    # the one taken off stays in the tray
+    page.fill("#inv .inv-card:has(.n:text-is('02')) textarea", "What the third trace shows.")
+    path = page.get_attribute("#inv .inv-path > path", "d")
+    assert path.count("L") == 3                                       # question, two traces, conclusions: one line
+
+    page.keyboard.press("Escape")                                     # closing saves; a reload brings it all back
+    assert not page.is_visible("#inv")
+    page.reload()
+    page.wait_for_function("window.cheyenne && window.cheyenne.S", timeout=90000)
+    dismiss_intel_prompt(page, wait=8000)
+    page.click("#btn-inv")
+    page.wait_for_selector("#inv .inv-card >> nth=1")
+    assert line_of(page) == ["FIRST", "THIRD"] and page.locator("#inv .inv-tray-card").count() == 3
+    assert page.input_value("#inv .inv-title") == "Test case" and page.input_value("#inv-question") == "Does it work?"
+    assert page.input_value("#inv .inv-card:has(.n:text-is('02')) textarea") == "What the third trace shows."
+    assert page.input_value("#inv .inv-handle") == "@tester" and page.locator("#inv .inv-logo img").count() == 1
+
+    page.click("#inv button:text-is('EXPORT')")                       # a numbered series, as a ZIP of PNGs
+    page.wait_for_selector("#modal .c-status.done", timeout=60000)
+    assert "4 IMAGES, 1600 × 900" in page.inner_text("#modal .c-status")
+    with page.expect_download() as got:
+        page.click("#modal button:has-text('SAVE IMAGES')")
+    z = zipfile.ZipFile(io.BytesIO(open(got.value.path(), "rb").read()))
+    assert z.testzip() is None
+    names = z.namelist()
+    assert [n.split("_", 3)[3] for n in names] == ["01_question.png", "02_trace-01.png", "03_trace-02.png", "04_conclusions.png"]
+    assert all(png_size(z.read(n)) == (1600, 900) for n in names)
+
+    page.click("#modal .seg button:text-is('4:5')")                   # the same as a PDF, one page an image
+    page.click("#modal .seg button:text-is('PDF')")
+    page.wait_for_selector("#modal .c-status.done", timeout=60000)
+    with page.expect_download() as got:
+        page.click("#modal button:text-is('SAVE PDF')")
+    pdf = open(got.value.path(), "rb").read()
+    assert pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF")
+    assert pdf.count(b"/Type /Page ") == 4 and pdf.count(b"/MediaBox [0 0 648 810]") == 4 and pdf.count(b"/Filter /DCTDecode") == 4
+    xref = int(pdf[pdf.rindex(b"startxref") + 9:].split()[0])
+    rows = pdf[xref:].split(b"\n")
+    assert rows[0] == b"xref" and rows[1] == b"0 16"
+    for n in range(1, 16):                                            # every object is where the table says
+        at = int(rows[2 + n].split()[0])
+        assert pdf[at:at + len(b"%d 0 obj" % n)] == b"%d 0 obj" % n
+
+    page.click("#modal .seg button:text-is('SINGLE')")                # and the whole line as one image
+    page.wait_for_selector("#modal .c-status.done", timeout=60000)
+    with page.expect_download() as got:
+        page.click("#modal button:text-is('SAVE PNG')")
+    w, h = png_size(open(got.value.path(), "rb").read())
+    assert w == 1600 and h > 700
+    page.keyboard.press("Escape")
+    assert page.is_visible("#inv") and not page.is_visible("#modal")  # Esc closes the export first, then the popover
+
+    page.click("#inv button:text-is('NEW')")                          # a second investigation starts empty, with the same byline
+    page.wait_for_function("document.querySelectorAll('#inv .inv-tools option').length === 2")
+    assert page.locator("#inv .inv-tray-card").count() == 0 and page.input_value("#inv .inv-handle") == "@tester"
+    page.select_option("#inv .inv-tools select", label="TEST CASE")
+    page.wait_for_selector("#inv .inv-card >> nth=1")
+    assert line_of(page) == ["FIRST", "THIRD"]
     assert errors == []
     context.close()
 

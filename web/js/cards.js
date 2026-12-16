@@ -25,6 +25,7 @@ import { notes } from './annotations.js';
 import { lineKm, fmtKm, fmtNm } from './draw.js';
 import { drawScene, creditFor, nonCommercial, boxAround, sameDay, coverage } from './frames.js';
 import { $, h, toast, isoDay, stamp, fmtPos, clamp, DAY } from './util.js';
+import { addTrace, resumeInvestigation } from './investigations.js';
 import {
   T, INK, INK_HI, INK_DIM, LINE, LINE_HI, AMBER, ON_MAP, ON_MAP_AMBER, useTheme, tone,
   setFont, text, wrap, background, header, panel, tag, brackets, scaleBar, northArrow, scanlines, footer, mPerPx,
@@ -890,8 +891,13 @@ function openDialog({ title, controls, note, draw, postText, name }) {
   buttons.save = h('button', { class: 'primary', onclick: save }, 'SAVE PNG');
   buttons.copy = window.ClipboardItem ? h('button', { onclick: copy }, 'COPY IMAGE') : null;
   buttons.share = canShare ? h('button', { onclick: share }, 'SHARE…') : null;
+  // The card as it stands becomes a trace of the open investigation; its first line of post text says what it is.
+  buttons.trace = h('button', { title: 'Add this card to the open investigation as a trace', onclick: async () => {
+    try { await addTrace({ kind: 'card', title: title.split('//').pop().trim(), detail: post.value.split('\n')[0], blob }); close(); }
+    catch (e) { toast(`COULD NOT ADD: ${e.message}`.toUpperCase(), true, 4000); }
+  } }, 'ADD TO INVESTIGATION');
   for (const k of Object.keys(buttons)) if (!buttons[k]) delete buttons[k];
-  const close = () => { if (job) job.abort(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); closeDialog(); };
+  const close = () => { if (job) job.abort(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); closeDialog(); resumeInvestigation(); };
   const box = $('#modal');
   box.replaceChildren(h('div', { class: 'modal-box panel card-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'c-title' },
     h('div', { class: 'panel-head' }, h('span', { id: 'c-title' }, title), h('button', { class: 'x', title: 'Close', onclick: close }, 'X')),

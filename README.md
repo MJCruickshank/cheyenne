@@ -12,6 +12,8 @@ have already imaged over a place, and what they are scheduled to image next.
   Telegram reports on the same map.
 - **Analyse and share it.** Find ships that were not broadcasting, map ground burnt by fires,
   graph night lights and vegetation over years, and make a card to post on social media.
+- **Build an investigation.** Lay the cards and graphs out in order, from a question to your
+  conclusions, and export them as a numbered series of images or a PDF.
 
 ![The board with the globe in natural-colour weather-satellite imagery: located Intel reports across Europe and the Middle East, and Sentinel-2A tracked over East Africa with its details card](docs/screenshots/overview.png)
 
@@ -112,6 +114,9 @@ Then open <http://localhost:8642/>. On Windows, run `python server.py` instead o
 
 - **[Share cards](#share-cards).** PNG images for social media: the current map, an Intel report,
   or a before / after pair of scenes.
+- **[Investigations](#investigations).** Collect cards and graphs as traces, arrange them into a
+  line of inquiry from a question to your conclusions, and export it as numbered images, one
+  image or a PDF.
 - **[Map tools](#layers-focus-and-map-tools).** Focus points and areas, a ruler, notes and
   drawings, and a list of everything on the map.
 - **Shareable views.** The address bar records the view and what is switched on.
@@ -281,6 +286,10 @@ coordinates are placed on the map.
 12. **Watch long jobs.** Ship detection, burn mapping, time-lapses, coherent change detection and
     the graphs over time show their progress in the `ACTIVE PROCESSES` bar above the timeline, where each can be
     cancelled; a finished job stays there briefly with its result.
+13. **Build an investigation.** `ADD TO INVESTIGATION` on a share card, a graph or a time-lapse
+    keeps it as a trace. `INVESTIGATIONS` in the top bar opens the space where traces are put in
+    order between your question and your conclusions, and exported. See
+    [Investigations](#investigations).
 
 **Drawing.** Focus areas, drawn search areas, the ruler and annotations are all drawn the same way:
 click on the globe to add points. Double-click, press Enter or (for an area) click the first point
@@ -405,6 +414,64 @@ Cards are PNG images drawn in the board's own style, for posting on social media
   where the browser offers it, `SHARE…` send it on.
 - **Credits and licences.** Every card credits its data along the bottom. Cards that include
   Vantor, Maxar or Planet imagery also say that it is licensed for non-commercial use only.
+
+### Investigations
+
+![An investigation of the explosion in Barič, Serbia: a Sentinel-2 before / after, NISAR coherent change and a night-lights graph on the line of inquiry between the question and the conclusions, with the tray of traces on the left](docs/screenshots/investigations.png)
+
+An investigation is a piece of analysis laid out in order: the question it asks, the pictures
+that answer it, and what you conclude. `INVESTIGATIONS` in the top bar opens it over the board
+(on a phone it is in the Options menu); Escape or `X` closes it and the board is as you left it.
+
+The example here asks how much damage the explosion at the Prva Iskra explosives plant in Barič,
+Serbia, did on 12 December 2026. Three traces answer it: a Sentinel-2 before / after card, a map
+card of the NISAR coherent change across the date, and the night lights over the town for the
+three months around it.
+
+- **Traces.** A trace is a picture made on the board, kept with an investigation.
+  `ADD TO INVESTIGATION` adds one from:
+  - any share card: the map view, an Intel alert, or a before / after pair. A map card of the
+    board with ship detections, burn scars or coherent change on it is how those become traces;
+  - a night-lights or NDVI graph;
+  - a finished time-lapse (its first frame, as a still).
+
+  Inside the investigation, `+ THE MAP VIEW` goes to the map card of the board as it is now and
+  comes back when the card is added or closed. A trace goes to the investigation that was open
+  last, and waits in the tray on the left.
+- **The line of inquiry.** Drag a trace from the tray into the main space, or press `PLACE`, to
+  put it on the line. The line runs from the question through each trace in turn to the
+  conclusions, with an arrow between one trace and the next; where a row is full it turns and
+  runs back the other way, so each trace sits beside the one before it. Drag a trace along the
+  line to change the order, and the others move aside to show where it will land. `◀` and `▶`
+  move it one place without dragging. `X`, or dragging it off the space, sends it back to the
+  tray; `DELETE` in the tray removes it for good.
+- **Text.** Each trace on the line has a title and a note under its picture for what it shows
+  or why it matters. `THE QUESTION` opens the investigation and `CONCLUSIONS` closes it.
+- **Your name on it.** Beside the title go your social media handle and a logo or display
+  picture. They appear on every exported image, and a new investigation starts with the ones
+  you used last.
+- **Several investigations.** `NEW` starts another, the list beside it switches between them,
+  and `DELETE` (pressed twice) removes the open one with its traces. Everything is saved as you
+  type, in this browser.
+
+![The Barič investigation exported as a single image: the question, three traces joined by arrows, and the conclusions, with the author's handle and picture](docs/screenshots/investigation-export.png)
+
+`EXPORT` makes the investigation into something to post or send:
+
+- **Series.** A numbered set of images: the question, one for each trace with its note, and
+  the conclusions. Each carries the title, its number ("02 / 05"), the line of inquiry along the
+  bottom with the current step lit, and your handle and picture. Sizes are 16:9, 1:1 and 4:5, as
+  for share cards. `SAVE IMAGES (ZIP)` saves them as numbered PNG files in one ZIP; `SHARE…`,
+  where the browser offers it, hands them to another app.
+
+  ![The Barič investigation as a series of five square images: the question, the three traces with their notes, and the conclusions](docs/screenshots/investigation-series.png)
+- **Single.** One tall image of the whole line, three traces across (1600 px wide) or two
+  (1080 px, for phones).
+- **PDF.** The series as the pages of one document.
+- **Look.** `DARK BOARD` or `LIGHT PAPER`, as for share cards. The traces themselves stay as
+  they were made, so choose a card's look before adding it.
+
+Only traces on the line are exported; those still in the tray are left out.
 
 ### Ship detection and dark vessels
 
@@ -1080,6 +1147,14 @@ feeds, and full-resolution NISAR products.
     sampling step can be missed: graph a shorter period around it.
   - NASA's map service now and then answers "not found" for a tile it has. The board asks again,
     and leaves out any date it cannot read in full instead of averaging part of the area.
+- **Investigations** are kept in this browser's storage, with their pictures, and nowhere else.
+  They are not shared between browsers or machines, a private window loses them when it closes,
+  and clearing the site's data deletes them: export what you want to keep. Also:
+  - A trace is a picture, not a link back to the board. It does not update when the data does,
+    and it cannot be reopened as a map view.
+  - A time-lapse is added as its first frame only; exports hold still images.
+  - PDF pages are images, so their text cannot be selected or searched.
+  - The series is saved as a ZIP of PNG files, which has to be unpacked before posting.
 - **Annotations** live in this browser's storage, so they are not shared between browsers or
   machines; export them as GeoJSON to keep or move them.
 - **Local use.** The server has no user accounts. It binds to `127.0.0.1` by default; do not expose
@@ -1152,6 +1227,9 @@ web/js/                Front end as plain ES modules (no bundler)
   trends.js              night-light and NDVI graphs of an area over time: dates, statistics and panels
   gibsdata.js            reads values back out of NASA GIBS map tiles: PNG palette decoder, colour maps, area means
   trendchart.js          the time-series chart: on-screen canvas and PNG export
+  investigations.js      Investigations: the popover, traces, and the line of inquiry with its dragging
+  invstore.js            where investigations and traces are kept (IndexedDB in the browser)
+  invexport.js           investigation exports: numbered slides, the single image, and the ZIP and PDF writers
   draw.js                drawing tool for points, lines and polygons; distance and area helpers
   layers.js              Layers tab, map tools and the right-click menu
   annotations.js         notes, lines, arrows, outlines and ruler measurements
@@ -1205,7 +1283,8 @@ python -m pytest -m browser               # the board in Chromium, about a minut
 - **Browser tests** (`tests/test_board.py`): the board starts with no page errors, the guide opens
   on first run, the shortcuts and map key work, the phone layout opens its drawer, and share cards
   render in both looks. The night-light and NDVI graphs are tested with NASA GIBS replaced by
-  made-up tiles, so their figures are known in advance.
+  made-up tiles, so their figures are known in advance. An investigation is built, rearranged by
+  dragging, reloaded and exported, and the ZIP, PDF and PNG it saves are checked.
 
 Test servers use temporary folders (`CHEYENNE_CACHE` and `CHEYENNE_STATE`), so a test run never
 touches `.cache` or `data/`. GitHub Actions runs the lint and the unit and server tests on Python

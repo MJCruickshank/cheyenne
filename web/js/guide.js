@@ -16,6 +16,7 @@ const STOPS = [
   ['#btn-base-vector', 'VISUALISATION', 'The vector board, satellite imagery or METEO weather (geostationary images, wind and temperature).'],
   ['#btn-options', 'OPTIONS', 'Grid, night shading, scanlines, clock speed and the ruler.'],
   ['#btn-card', 'CARD', 'Turn the current view into an image to post, with credits and a suggested caption.'],
+  ['#btn-inv', 'INVESTIGATIONS', 'Collect cards and graphs as traces, arrange them into a line of inquiry from a question to your conclusions, and export it as images or a PDF.'],
   ['#roster .panel-tabs', 'PANELS', 'Trackable assets (satellites, ships, aircraft, cameras, fires and earthquakes), the Intel monitor, and every layer on the map.'],
   ['#mnav', 'PANELS', 'Open the trackable assets, Intel and layers panels, and the map key.'],
   ['#globe', 'THE GLOBE', 'Drag to turn it, scroll or pinch to zoom. Click anything for details. Right-click (or press and hold) for weather, measuring and notes.'],
