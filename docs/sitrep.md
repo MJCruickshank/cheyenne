@@ -89,3 +89,7 @@ Use `--products DIR` to compare or play images by date. Put `products.json` and 
 **Satellite passes**
 
 Set `orbits` to `true` and supply orbital elements in `.cache/sitrep/orbits/<id>.tle`. The reader estimates passes above the region center for 24 hours.
+
+**Image history**
+
+Set `satellite_history` to a value from 1 to 7, including the current image. Dates can have gaps.

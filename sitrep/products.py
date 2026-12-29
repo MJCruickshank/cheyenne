@@ -76,6 +76,14 @@ def add_products(files, directory, bbox, output, *, region=None):
         latest = dict(file='satellite.jpg', kind='visual', time=meta['date'], source=meta['source'],
                       width=meta['width'], height=meta['height'], bbox=meta['bbox'])
         rows = [latest]
+        if region and region.get('satellite') is True:
+            from tools.prepare_imagery import previous_images
+            for earlier, data in previous_images(region, meta['date']):
+                if any(earlier[key] != meta[key] for key in ('bbox', 'width', 'height', 'source')):
+                    continue
+                asset = 'product-' + digest(data) + '.jpg'
+                files[asset] = data
+                rows.insert(0, dict(latest, file=asset, time=earlier['date']))
         return rows
     folder = Path(directory).absolute()
     target = Path(output).resolve()

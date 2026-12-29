@@ -82,6 +82,36 @@ def cached(region, *, path=None):
     return dict(area, date=day.isoformat(), source='NASA GIBS / NOAA-20 VIIRS'), data
 
 
+def _history_paths(folder):
+    if folder.is_symlink() or folder.parent.is_symlink() or not folder.is_dir():
+        return
+    for path in sorted(folder.glob('????-??-??.bin'), reverse=True):
+        try:
+            day = date.fromisoformat(path.stem)
+        except ValueError:
+            continue
+        if day.isoformat() == path.stem and not path.is_symlink() and path.is_file():
+            yield path
+
+
+def previous_images(region, current):
+    count = history_count(region)
+    if not count:
+        return
+    for path in _history_paths(cache_path(region).with_suffix('')):
+        if path.stem >= current:
+            continue
+        try:
+            saved = cached(region, path=path)
+        except (ValueError, OSError, RecursionError):
+            continue
+        if saved and saved[0]['date'] == path.stem:
+            yield saved
+            count -= 1
+            if count == 0:
+                return
+
+
 def _store(path, area, day, data):
     meta = dict(date=day, area=area, layer=LAYER, digest=hashlib.sha256(data).hexdigest())
     write_file(path, json.dumps(meta).encode('ascii') + b'\n' + data)
@@ -89,7 +119,23 @@ def _store(path, area, day, data):
 
 def _replace(region, area, day, data, saved):
     path = cache_path(region)
+    count = history_count(region)
+    folder = path.with_suffix('')
+    if count and saved:
+        previous = saved[0]['date']
+        dest = folder / (previous + '.bin')
+        if folder.is_symlink() or dest.is_symlink():
+            raise ValueError('Remove the link from the satellite history.')
+        _store(dest, area, previous, saved[1])
     _store(path, area, day, data)
+    if 'satellite_history' in region:
+        for older in _history_paths(folder):
+            if count and older.stem != day:
+                count -= 1
+            else:
+                older.unlink(missing_ok=True)
+
+
 def prepare(region, day=None, offline=False):
     saved = cached(region)
     if saved and (saved[0]['date'] == day or (offline and day is None)):

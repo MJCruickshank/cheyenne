@@ -182,6 +182,7 @@ def load_region(name, boundary=None):
                 'compact_controls', 'orbits'):
         if type(region.get(key, False)) is not bool:
             raise ValueError('Set %s to true or false.' % key)
+    history_count(region)
     if region.get('airspace', False) is not False:
         from .airspace import settings
         settings(region)
