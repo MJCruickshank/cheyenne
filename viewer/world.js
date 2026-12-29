@@ -1,0 +1,535 @@
+import {initGlobe, map, setGridVisible, updateNight} from './globe.js';
+import {S} from './state.js';
+import {flatFrame,inspector,trackFrame} from './inspect.js';
+import {nearbyPanel} from './nearby.js';
+import {tr} from './i18n.js';
+import {$, h, hms, dmy, nightPolygon} from './util.js';
+import {anomaly, anomalyText, circling, countVisible, craftMatches, currentFeeds, flagOrder, flightData, lastText, optionalLayers, positions, registration, trafficLayer, turnText, unclassified} from './traffic.js';
+
+const host = $('#map');
+const regions = [...document.querySelectorAll('#regions a')].map(link => ({
+  link, code:link.dataset.code, center:[+link.dataset.lon,+link.dataset.lat], reports:[], sources:[]
+}));
+const layers = new Map([['aviation','Aircraft'],['maritime','Ships'],['hazards','Hazards']]);
+const disabled = new Set(optionalLayers);
+const craft = h('select',{id:'craft','aria-label':tr('craftFilter','en'),onchange:refresh});
+for (const [value,label] of [['all','allCraft'],['exclude','excludeCivilian'],['civilian','civilianOnly'],
+                              ['military','militaryOnly'],['unknown','unknownOnly']]) {
+  craft.add(new Option(tr(label,'en'),value));
+}
+$('#layers').before(craft);
+const counters = new Map();
+const drawTraffic = trafficLayer(host, show, (locate,visible) => {
+  const other = selectedFlag || currentTrack ? [] : points.filter(r =>
+    !['transport','location'].includes(r.metric) && !disabled.has(r.category));
+  const counts = countVisible([...visible,...other],locate);
+  for (const [key,label] of counters) {
+    const value = String(counts[key] || 0);
+    if (label.textContent !== value) label.textContent = value;
+  }
+});
+const origin = regions.length === 1 ? regions[0].center : [0,20];
+let points = [], traffic = new Map(), view;
+let grid = true, night = true;
+let loading = false, selectedFlag = '';
+let currentTrack, focusLoop;
+let detailRegions = new Set();
+const inspection = inspector(host,{
+  start:() => view.save(),
+  map(row,loop,fit) {
+    currentTrack = row;
+    focusLoop = loop;
+    if (fit) view.fit(trackFrame(host,row,loop));
+    draw();
+  },
+  end() {
+    currentTrack = null;
+    view.restore();
+    draw();
+  },
+  details:row => show(row.id,null,true),
+  nearby:showArea
+});
+document.addEventListener('keydown',e => {
+  if (e.key === 'Escape' && !$('#detail').open) inspection.close();
+});
+
+function showArea(row) {
+  detailRegions = new Set(regions);
+  const rows = $('#rows');
+  const panel = nearbyPanel(row,points,regions.flatMap(r => r.sources),other => show(other.id));
+  rows.replaceChildren(h('article',null,h('strong',null,row.title),panel));
+  $('#detail').showModal();
+  $('#detail').scrollTop = 0;
+}
+
+function date(seconds) {
+  return dmy(seconds*1000) + ' ' + hms(seconds*1000) + ' UTC';
+}
+
+function show(id, ids, detailsOnly = false) {
+  const match = new Set(ids || [id]);
+  const rows = $('#rows');
+  rows.replaceChildren();
+  if (match.size > 1) {
+    rows.append(h('p', {class:'group-total'}, match.size + ' reports in this area'));
+  }
+  const group = points.filter(r => match.has(r.id));
+  if (!detailsOnly && group.length === 1 && group[0].track?.length >= 2 && currentTrack?.id !== id) {
+    $('#detail').close();
+    inspection.start(group[0]);
+    return;
+  }
+  detailRegions = new Set(group.map(row => row.region));
+  group.sort((a,b) => flagOrder(b) - flagOrder(a));
+  for (const row of group) {
+    const xy = row.geometry.coordinates;
+    if (row.metric === 'location') {
+      rows.append(h('article',null,h('strong',null,row.title),
+        h('p',null,tr(row.category,'en'),' / ',row.source),
+        h('p',null,xy[1].toFixed(4) + ', ' + xy[0].toFixed(4)),
+        row.category === 'navaids' && h('p',null,tr('radioNote','en')),
+        h('button',{onclick:() => {$('#detail').close();inspection.close();view.focus(xy);}},'Locate'),
+        h('button',{onclick:() => showArea(row)},'Nearby'),
+        h('a',{href:row.region.link.href},'Open ' + row.region.code)));
+      continue;
+    }
+    const source = row.provider;
+    const ship = row.category === 'maritime';
+    const details = [row.classification, row.model, !ship && row.role, flightData(row),
+      Number.isFinite(row.heading) && row.heading + '\u00b0'];
+    const flag = row.flag && row.flag !== 'unknown' ? 'Reported flag' : 'Flag indicated by MMSI';
+    rows.append(h('article', null, h('strong', null, row.title),
+      row.last_seen && h('p',{class:'track-last'},lastText(row)),
+      row.last_seen && h('p',null,tr('lostNote','en')),
+      unclassified(row) && h('p',{class:'unknown-note'},'? ',tr('unclassified','en'),' / ',tr('unknownNote','en')),
+      row.missing_feed && h('p',{class:'anomaly-note'},anomalyText(row)),
+      row.missing_feed && h('p',null,'Receiver coverage and report times can differ.'),
+      circling(row) && h('p',{class:'circling-note'},turnText(row)),
+      h('p', null, details.filter(Boolean).join(' / ')),
+      ship && h('p',null,'Vessel type / ',row.role || 'unknown',' / ',row.identity),
+      ship && h('p',null,flag,' / ',registration(row)),
+      !ship && row.registration && h('p',null,'Registration / ',row.registration),
+      row.metric === 'transport' && h('p',null,'Owner or operator / ',row.operator || 'unknown'),
+      row.receiver && row.receiver !== 'unknown' && h('p',null,'Receiver source / ',row.receiver),
+      row.basis && h('p',null,row.basis),
+      h('p', null, currentFeeds(row) || source.name, ' / ', date(row.time)),
+      h('p', null, xy[1].toFixed(4) + ', ' + xy[0].toFixed(4)),
+      row.track && !detailsOnly && h('button',{onclick:() => show(row.id)},'View track'),
+      row.metric === 'transport' && !row.track && h('p',null,'No continuous track is available for this position.'),
+      h('button', {onclick:() => { $('#detail').close(); inspection.close(); view.focus(xy); }}, 'Locate'),
+      row.metric === 'transport' && h('button',{onclick:() => showArea(row)},'Nearby'),
+      h('a', {href:row.region.link.href}, 'Open ' + row.region.code)));
+  }
+  rows.parentElement.scrollTop = 0;
+  $('#detail').showModal();
+}
+
+function draw() {
+  if (!view) return;
+  const w = host.clientWidth, height = host.clientHeight;
+  const visible = ([x,y]) => x >= 0 && x <= w && y >= 0 && y <= height;
+  const place = (x,y) => ({left:x + 'px', top:y + 'px'});
+  const pins = $('#pins'), marks = $('#points');
+  pins.replaceChildren();
+  marks.replaceChildren();
+  if (currentTrack) {
+    const frame = trackFrame(host,currentTrack,focusLoop);
+    drawTraffic(traffic,view.project,frame.top,height-frame.bottom,null,[],currentTrack,view.zoomRatio());
+    return;
+  }
+  const clusters = [];
+  for (const row of points) {
+    if (selectedFlag || row.metric === 'transport' || row.metric === 'location' || disabled.has(row.category)) continue;
+    const p = view.project(row.geometry.coordinates);
+    if (!visible(p) || p[1] < 50 || p[1] > height-16) continue;
+    const [x,y] = p;
+    const near = clusters.find(c => Math.hypot(c.x-x,c.y-y) < 26);
+    if (near) near.ids.push(row.id);
+    else clusters.push({x,y,ids:[row.id],title:row.title});
+  }
+  for (const {x,y,ids,title} of clusters) {
+    const many = ids.length > 1;
+    marks.append(h('button', {class:'observation', style:place(x,y),
+      'aria-label':many ? ids.length + ' reports' : title, onclick:() => show(ids[0],ids)},
+      h('b', null, many ? ids.length : '')));
+  }
+  const used = [];
+  const controls = $('#controls');
+  const minY = controls.offsetTop + controls.offsetHeight + 24;
+  const maxY = $('#attribution').offsetTop - 30;
+  const offsets = [[0,-53],[50,-42],[-50,-42],[0,53],[53,0],[-53,0],[50,45],[-50,45]];
+  for (const region of regions) {
+    const p = view.project(region.center);
+    if (!visible(p) || minY > maxY || w < 46) continue;
+    const [x,y] = p;
+    for (const [dx,dy] of offsets) {
+      const left = Math.max(23,Math.min(x+dx,w-23));
+      const top = Math.max(minY,Math.min(y+dy,maxY));
+      const distance = Math.hypot(x-left,y-top);
+      if (distance < 35 || used.some(([a,b]) => Math.abs(a-left)<46 && Math.abs(b-top)<46)) continue;
+      used.push([left,top]);
+      const style = {...place(left,top),'--leader':distance+'px','--angle':Math.atan2(y-top,x-left)+'rad'};
+      pins.append(h('a',{class:'region-pin',style,href:region.link.href,
+        'aria-label':region.link.textContent},h('span',null,region.code)));
+      break;
+    }
+  }
+  const reserved = used.map(([x,y]) => ({left:x-23,right:x+23,top:y-23,bottom:y+23}));
+  drawTraffic(traffic,view.project,50,height-16,null,reserved,null,view.zoomRatio());
+}
+
+function active(source, now) {
+  return source?.success && !source.error && now <= source.success + (source.max_age || source.interval*2 + 120);
+}
+
+function refresh() {
+  const now = Math.floor(Date.now()/1000);
+  const items = new Map();
+  const credits = new Map();
+  const reporting = new Set();
+  for (const region of regions) {
+    const byId = new Map(region.sources.map(s => [s.id,s]));
+    for (const row of region.locations || []) {
+      layers.set(row.category,tr(row.category,'en'));
+      items.set(row.id,{...row,region});
+    }
+    for (const source of region.sources) {
+      if (active(source,now)) reporting.add(source.category);
+    }
+    for (const row of region.reports) {
+      const provider = byId.get(row.source);
+      if (!provider || row.precision !== 'point' || row.geometry?.type !== 'Point') continue;
+      const xy = row.geometry.coordinates;
+      if (!Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite) ||
+          Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) continue;
+      if (!Number.isFinite(row.time) || row.time > now) continue;
+      if (row.category === 'aviation' || row.category === 'maritime' || row.ground) {
+        if (row.metric !== 'transport' || !active(provider,now) ||
+            (provider.max_age && row.time + provider.max_age < now)) continue;
+        credits.set(provider.name,provider.url);
+        for (const id of [...(row.feeds || []),row.comparison_feed,row.missing_feed]) {
+          const feed = byId.get(id);
+          if (feed) credits.set(feed.name,feed.url);
+        }
+      }
+      if (!layers.has(row.category)) layers.set(row.category,tr(row.category,'en'));
+      const old = items.get(row.id);
+      if (!old || old.time < row.time) items.set(row.id,{...row,region,provider});
+    }
+  }
+  const live = new Set([...items.values()].filter(r => r.category === 'aviation' || r.ground).map(r => r.identity));
+  for (const region of regions) {
+    for (const row of region.lastSeen || []) {
+      if (row.expires <= now || live.has(row.identity)) continue;
+      const provider = region.sources.find(s => s.id === row.source);
+      if (!provider) continue;
+      layers.set('lastSeen','Last seen');
+      const old = items.get(row.identity);
+      if (!old || old.time < row.time) items.set(row.identity,{...row,region,provider,category:'lastSeen'});
+    }
+  }
+  const available = [...items.values()];
+  const choice = craft.value;
+  points = available.filter(row => craftMatches(row,choice));
+  inspection.sync(points);
+  const flagged = {anomaly:points.filter(anomaly),circling:points.filter(circling)};
+  traffic = positions((selectedFlag ? flagged[selectedFlag] : points).filter(r =>
+    (r.metric === 'transport' || r.metric === 'location') && !disabled.has(r.category)));
+  const panel = $('#layers');
+  panel.replaceChildren();
+  counters.clear();
+  if (available.some(r => r.track?.length >= 2 && !r.last_seen)) {
+    const toggle = h('button',{dataset:{category:'tracks'},
+      'aria-pressed':String(document.body.classList.contains('all-tracks')),
+      onclick:() => {
+        toggle.setAttribute('aria-pressed',String(document.body.classList.toggle('all-tracks')));
+        draw();
+      }},'All tracks');
+    panel.append(toggle);
+    const automatic = h('button',{dataset:{category:'zoom-tracks'},
+      'aria-pressed':String(!document.body.classList.contains('no-auto-tracks')),
+      onclick:() => {
+        automatic.setAttribute('aria-pressed',String(!document.body.classList.toggle('no-auto-tracks')));
+        draw();
+      }},'Tracks on zoom');
+    panel.append(automatic);
+  }
+  function tally(key,count,available,empty) {
+    const label = h('b',{title:'In view'},count || (available ? '0' : empty));
+    if (count || available) counters.set(key,label);
+    return label;
+  }
+  for (const [category,label] of layers) {
+    const count = available.filter(r => r.category === category).length;
+    const on = !selectedFlag && !disabled.has(category);
+    panel.append(h('button', {disabled:!count, 'aria-pressed':String(on), dataset:{category},
+      onclick:() => {
+        selectedFlag = '';
+        if (on) disabled.add(category); else disabled.delete(category);
+        refresh();
+        panel.querySelector('[data-category="' + category + '"]').focus({preventScroll:true});
+      }}, label, tally(category,count,reporting.has(category),'No data')));
+  }
+  const compared = regions.some(r => r.comparedAt) && reporting.has('aviation');
+  function flagButton(key,label,counter,available) {
+    const on = selectedFlag === key;
+    const count = flagged[key].length;
+    panel.append(h('button', {disabled:!count && !on,'aria-pressed':String(on),
+      dataset:{category:key},onclick:() => {
+        selectedFlag = on ? '' : key;
+        refresh();
+        panel.querySelector('[data-category="' + key + '"]').focus({preventScroll:true});
+      }},label,tally(counter,count,available,'--')));
+  }
+  if (compared || flagged.anomaly.length || selectedFlag === 'anomaly' || regions.some(r => r.sources.filter(s => s.category === 'aviation').length > 1)) {
+    flagButton('anomaly','! Anomalies','anomaly',reporting.has('aviation') || reporting.has('maritime'));
+  }
+  if (flagged.circling.length || selectedFlag === 'circling') {
+    flagButton('circling','\u21bb Loitering','circling',true);
+  }
+  const times = regions.map(r => r.generated).filter(Number.isFinite);
+  const failed = regions.filter(r => r.failed).map(r => r.code);
+  $('#status').textContent = [times.length && 'Updated ' + date(Math.min(...times)),
+    failed.length && 'Cannot update ' + failed.join(', ')].filter(Boolean).join(' / ');
+  const attribution = $('#attribution');
+  attribution.replaceChildren('Natural Earth');
+  if (credits.has('Open Waters AIS') || credits.has('adsb.lol')) {
+    credits.set('ODbL','https://opendatacommons.org/licenses/odbl/1-0/');
+  }
+  for (const [name,url] of credits) {
+    const link = /^https:\/\//i.test(url) ? h('a',{href:url,target:'_blank',rel:'noreferrer noopener'},name) : name;
+    attribution.append(' / ',link);
+  }
+  draw();
+}
+
+async function read(url) {
+  const res = await fetch(url,{cache:'no-store',mode:'same-origin',redirect:'error'});
+  if (!res.ok) throw res;
+  return res.json();
+}
+
+async function load(region) {
+  try {
+    const url = region.link.href;
+    const latest = await read(url + 'data/latest.json');
+    if (latest.version !== 1 || !/^data\/snapshots\/[0-9a-f]{16}\.json$/.test(latest.snapshot)) throw Error();
+    if (latest.snapshot !== region.snapshot) {
+      const data = await read(url + latest.snapshot);
+      if (data.version !== 1 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error();
+      region.comparedAt = data.compared_at;
+      region.reports = data.events.concat(data.ground || []);
+      region.locations = data.locations;
+      region.lastSeen = data.last_seen;
+      region.sources = data.sources;
+      region.snapshot = latest.snapshot;
+    }
+    region.generated = latest.generated;
+    region.failed = false;
+  } catch (error) {
+    region.failed = true;
+    if (region.snapshot && (error.status === 401 || error.status === 403)) {
+      Object.assign(region,{reports:[],sources:[],locations:[],lastSeen:[],
+        snapshot:null,generated:null,comparedAt:null});
+      if (detailRegions.has(region)) {
+        $('#detail').close();
+        $('#rows').replaceChildren();
+        detailRegions.clear();
+      }
+      if (currentTrack?.region === region) {
+        inspection.close();
+        $('#track-card').removeAttribute('aria-label');
+      }
+      refresh();
+    }
+  }
+}
+
+async function reload() {
+  if (loading || document.hidden) return;
+  loading = true;
+  try {
+    await Promise.all(regions.map(load));
+    refresh();
+  } finally {
+    loading = false;
+  }
+}
+
+function flat(land) {
+  const element = (name,cls) => {
+    const tag = document.createElementNS('http://www.w3.org/2000/svg',name);
+    tag.setAttribute('class',cls);
+    tag.setAttribute('vector-effect','non-scaling-stroke');
+    return tag;
+  };
+  const path = ring => 'M' + ring.join(' ') + 'Z';
+  const svg = element('svg','world');
+  svg.id = 'flat';
+  const coast = element('path','land'), lines = element('path','grid'), shade = element('path','shade');
+  coast.setAttribute('d',land.coordinates.flat().map(path).join(''));
+  let d = '';
+  for (let x = -180; x <= 180; x += 15) d += 'M' + x + ' -90v180';
+  for (let y = -90; y <= 90; y += 15) d += 'M-180 ' + y + 'h360';
+  lines.setAttribute('d',d);
+  svg.append(coast,shade,lines);
+  $('#globe').after(svg);
+  let center = [0,0], zoom = 1, start, scale, dx, dy, saved;
+  function paint() {
+    scale = Math.min(svg.clientWidth/360,svg.clientHeight/180)*zoom;
+    dx = svg.clientWidth/2-center[0]*scale;
+    dy = svg.clientHeight/2+center[1]*scale;
+    for (const el of svg.children) el.setAttribute('transform','translate(' + dx + ' ' + dy + ') scale(' + scale + ' ' + -scale + ')');
+    shade.setAttribute('d',night ? path(nightPolygon(Date.now()).geometry.coordinates[0]) : '');
+    lines.style.display = grid ? '' : 'none';
+    draw();
+  }
+  svg.onpointerdown = e => {
+    svg.setPointerCapture(e.pointerId);
+    start = [e.clientX,e.clientY,...center];
+  };
+  svg.onpointermove = e => {
+    if (!start || !svg.hasPointerCapture(e.pointerId)) return;
+    center = [Math.max(-180,Math.min(180,start[2]-(e.clientX-start[0])/scale)),
+      Math.max(-90,Math.min(90,start[3]+(e.clientY-start[1])/scale))];
+    paint();
+  };
+  svg.onlostpointercapture = () => {start = null;};
+  const observer = new ResizeObserver(paint);
+  observer.observe(svg);
+  return {
+    project:([x,y]) => [dx + x*scale,dy - y*scale],paint,
+    save:() => {saved = {center,zoom};},
+    restore() {
+      if (saved) ({center,zoom} = saved);
+      paint();
+    },
+    fit(frame) {
+      const base = Math.min(svg.clientWidth/360,svg.clientHeight/180);
+      ({center,zoom} = flatFrame(host,frame,1,base));
+      paint();
+    },
+    remove:() => {observer.disconnect();svg.remove();},
+    zoomRatio:() => zoom,
+    zoom:n => {zoom = Math.min(256,Math.max(1,zoom*2**n));paint();},
+    reset() {
+      start = null;
+      center = [0,0];
+      zoom = 1;
+      paint();
+    },
+    focus:xy => {center = xy;zoom = 32;paint();}
+  };
+}
+
+async function globe(land, signal) {
+  const script = h('script',{src:'./world-assets/maplibre-gl.js'});
+  await new Promise((ok,no) => {
+    script.onload = ok;
+    script.onerror = no;
+    document.head.append(script);
+  });
+  if (signal.aborted) throw Error();
+  const initialZoom = () => Math.max(0,Math.log2(Math.min(host.clientWidth,host.clientHeight)/208));
+  let saved;
+  await initGlobe({lon:origin[0],lat:origin[1],zoom:initialZoom()},land);
+  map.on('move',draw);
+  map.on('resize',draw);
+  map.on('webglcontextlost',() => {
+    map.remove();
+    view = flat(land);
+    if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
+    else view.paint();
+  });
+  return {
+    save:() => {saved = {center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()};},
+    restore() {
+      map.resize();
+      map.jumpTo(saved || {center:origin,zoom:initialZoom()});
+    },
+    fit(frame) {
+      map.resize();
+      map.fitBounds(frame.bounds,{padding:frame.padding,duration:0,maxZoom:16,retainPadding:false});
+    },
+    project:xy => {
+      const p = maplibregl.LngLat.convert(xy);
+      if (map.transform.isLocationOccluded(p)) return [-1,-1];
+      const {x,y} = map.project(p);
+      return [x,y];
+    },
+    paint:() => {setGridVisible(grid);S.showNight = night;updateNight(Date.now());draw();},
+    zoomRatio:() => 2 ** (map.getZoom()-initialZoom()),
+    zoom:n => map.zoomTo(map.getZoom()+n),
+    reset() {
+      map.stop();
+      map.resize();
+      map.jumpTo({center:origin,zoom:initialZoom(),bearing:0,pitch:0,roll:0});
+    },
+    focus:xy => map.easeTo({center:xy,zoom:7})
+  };
+}
+
+async function start() {
+  const land = await read('./world-assets/land.geojson');
+  view = flat(land);
+  $('#controls').hidden = false;
+  for (const id of ['grid','night']) {
+    const button = $('#' + id);
+    button.onclick = () => {
+      if (id === 'grid') grid = !grid; else night = !night;
+      button.classList.toggle('on');
+      button.setAttribute('aria-pressed',String(button.classList.contains('on')));
+      view.paint();
+    };
+  }
+  $('#plus').onclick = () => view.zoom(1);
+  $('#minus').onclick = () => view.zoom(-1);
+  $('#reset').onclick = () => {
+    document.body.classList.remove('all-tracks','no-auto-tracks');
+    disabled.clear();
+    for (const cat of optionalLayers) disabled.add(cat);
+    craft.value = 'all';
+    selectedFlag = '';
+    grid = night = true;
+    for (const id of ['grid','night']) {
+      const button = $('#' + id);
+      button.classList.add('on');
+      button.setAttribute('aria-pressed','true');
+    }
+    view.reset();
+    refresh();
+    view.paint();
+  };
+  view.paint();
+  setInterval(() => {if (!document.hidden) view.paint();},60000);
+  if (new URLSearchParams(location.search).has('simple')) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),8000);
+  try {
+    const cancel = new Promise((ok,no) => controller.signal.addEventListener('abort',no,{once:true}));
+    const board = await Promise.race([globe(land,controller.signal),cancel]);
+    view.remove();
+    view = board;
+    if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
+    else view.paint();
+  } catch {
+    map?.remove();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function tick() {
+  const now = Date.now();
+  if (points.some(r => r.last_seen && r.expires*1000 <= now)) refresh();
+  $('#clock-time').textContent = hms(now);
+  $('#clock-date').textContent = dmy(now);
+}
+
+tick();
+setInterval(tick,1000);
+reload();
+setInterval(reload,30000);
+document.addEventListener('visibilitychange',reload);
+start().catch(() => {$('#attribution').textContent = 'Map unavailable. Select a region.';});

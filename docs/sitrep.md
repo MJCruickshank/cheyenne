@@ -49,3 +49,11 @@ Serve only the export directory over HTTPS. Add `--offline` to use saved reports
 ```sh
 python3 publish.py --region private/region.json --output dist/region
 ```
+
+**World map**
+
+Export each region to a separate directory under `dist/world` with `--world`. The globe shows only the regions you publish.
+
+```sh
+python3 tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_land.zip
+```

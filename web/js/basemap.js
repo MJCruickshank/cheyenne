@@ -50,6 +50,21 @@ export function setImagery(map, id) {
 export const ANCHOR_IMAGERY = 'cy-anchor-imagery';   // rendered scenes go below this
 export const ANCHOR_OVERLAY = 'cy-anchor-overlay';   // board graphics go below this (labels stay on top)
 
+export function localBoardStyle(land) {
+  const { version, name, projection, sky, layers } = boardStyle();
+  const coast = layers.filter(l => l.id === 'coast' || l.id === 'coast-glow');
+  return {
+    version, name, projection, sky,
+    sources: { land: { type: 'geojson', data: land, attribution: 'Natural Earth' } },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': INK.water } },
+      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': INK.land } },
+      ...coast.map(({ id, type, paint }) => ({ id, type, paint, source: 'land' })),
+      { id: ANCHOR_OVERLAY, type: 'background', layout: { visibility: 'none' } },
+    ],
+  };
+}
+
 export function boardStyle() {
   return {
     version: 8,
