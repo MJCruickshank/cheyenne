@@ -912,6 +912,7 @@ function drawFacts(items,events,hidden) {
     air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
     for (const row of hidden) {
+      if (!row.geometry || !locate(row.geometry.coordinates,row)) continue;
       const key = row.category + ':hidden';
       counts[key] = (counts[key] || 0) + 1;
     }
@@ -1234,6 +1235,7 @@ $('board').onclick = () => {
   if (!map || textOnly || authDenied || inspection.current) return;
   const l = (en,es) => lang === 'es' ? es : en;
   const contents = () => {
+    const rows = mapped.filter(r => r.geometry?.type === 'Point' && r.category !== 'imagery' && inFrame?.(r.geometry.coordinates,r));
     openContents({node,button,popup,t,rows,tag,report:id => {
       if (currentEvents.some(row => row.id === id)) selectReport(id);
       else contents();

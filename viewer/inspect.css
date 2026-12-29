@@ -67,4 +67,6 @@ body.inspecting #credits,body.inspecting #attribution{z-index:3}
 #map #view-3d[aria-pressed=true]{color:#87eedf;background:#153b40;border-left:1px solid #395c66}
 #map #view-north{font:500 10px/1 ui-monospace,monospace}
 #map #view-north span:first-child{width:16px;height:19px;clip-path:polygon(50% 0,95% 100%,50% 76%,5% 100%);background:linear-gradient(90deg,#f4fbff 50%,#77b6c8 50%)}
+#map .vehicle .altitude-drop{position:absolute;top:50%;left:50%;pointer-events:none;transform-origin:0 0;border-left:1.5px dashed currentColor;opacity:.75;z-index:-1}
+#map .vehicle .altitude-drop:after{content:'';position:absolute;bottom:-3px;left:-4px;width:5px;height:5px;border:1px solid currentColor;border-radius:50%;background:#102332}
 body.map-only #map .view-camera,body:has(#legend:not([hidden])) #map .view-camera{display:none}

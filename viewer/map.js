@@ -214,6 +214,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   function fitTrack() {
     if (!loaded || !track) return;
     const frame = trackFrame(map.getContainer(),track,loop);
+    fitFlight(map,frame,track);
   }
   function resize() {
     if (!map.getContainer().clientWidth) return;

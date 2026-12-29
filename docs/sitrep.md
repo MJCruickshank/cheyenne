@@ -126,6 +126,10 @@ Set `wide_traffic` to `true` to allow up to 21 aircraft searches. Reduce the are
 
 The world map counts each craft and location once where regions overlap.
 
+**Camera and flight paths**
+
+Select **3D** to see a flight path above the ground track. A missing altitude leaves a gap. Select the compass to turn north up.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.

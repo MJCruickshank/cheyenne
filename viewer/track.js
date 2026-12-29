@@ -8,8 +8,49 @@ function screenPoint(sample,project,feet) {
   if (!Array.isArray(sample) || sample.length !== 3 || !sample.every(Number.isFinite)) return null;
   const [time,lon,lat] = sample;
   if (Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+  const [x,y] = project([lon,lat],feet);
   if (!Number.isFinite(x) || !Number.isFinite(y) || (x === -1 && y === -1)) return null;
   return {x,y,time,lon};
+}
+
+function connected(a,b,w) {
+  return a && b && b.time > a.time && (Math.abs(a.lon-b.lon) <= 180 || Math.abs(a.x-b.x) <= w/2);
+}
+
+function segment(a,b) {
+  return 'M' + a.x + ' ' + a.y + 'L' + b.x + ' ' + b.y;
+}
+
+function trackPoints(row,project,w,inspect = false) {
+  const feet = row.track_altitudes_ft;
+  const raised = project.tilted?.() && (row.category === 'aviation' || row.category === 'lastSeen') &&
+    !row.ground && Array.isArray(feet) && feet.length === row.track.length && feet.some(Number.isFinite);
+  const points = row.track.map((sample,i) => {
+    if (!raised) return screenPoint(sample,project);
+    return Number.isFinite(feet[i]) ? screenPoint(sample,project,feet[i]) : null;
+  });
+  let ground = '', stems = '', previous, last;
+  if (raised) for (let i=0; i<points.length; i++) {
+    const fix = points[i];
+    const gap = !points[i-1] || !fix;
+    if (!inspect && !gap && points[i+1]) {
+      previous = null;
+      continue;
+    }
+    const base = screenPoint(row.track[i],project);
+    if ((inspect || gap) && connected(previous,base,w)) ground += segment(previous,base);
+    previous = base;
+    if (inspect && base && fix && i < points.length-1 && Math.hypot(fix.x-base.x,fix.y-base.y) >= 5 &&
+        (!last || Math.hypot(fix.x-last.x,fix.y-last.y) >= 52)) {
+      stems += segment(base,fix);
+      last = fix;
+    }
+  }
+  return {points,ground,stems};
+}
+
+function groundTrace(name,d) {
+  return svg('path',{class:name,d,stroke:'#b6e4ee','stroke-width':1.4,'stroke-dasharray':'4 5',opacity:0.62});
 }
 
 export function overviewTracks(host) {
@@ -29,13 +70,17 @@ export function overviewTracks(host) {
     overlay.setAttribute('viewBox',[0,top,w,h].join(' '));
     const now = Math.floor(Date.now()/1000);
     const paths = {aviation:'',maritime:'',loitering:''};
+    let fixes = '', ground = '';
     for (const row of rows) {
       if (row.last_seen != null || !Array.isArray(row.track) || row.track.length < 2) continue;
       if (row.category !== 'aviation' && row.category !== 'maritime') continue;
       const turn = row.circling;
       const active = turn && (!turn.expires || turn.expires >= now);
       let previous, run, lastFix;
+      const trail = trackPoints(row,project,w);
+      ground += trail.ground;
       for (const b of trail.points) {
+        const a = previous;
         previous = b;
         if (b) {
           b.x = Math.round(b.x*2)/2;
@@ -60,6 +105,7 @@ export function overviewTracks(host) {
       }
     }
     const lines = [];
+    if (ground) lines.push(groundTrace('overview-ground',ground));
     function line(name,d,stroke,width,opacity) {
       if (d) lines.push(svg('path',{class:'overview-' + name,d,stroke,'stroke-width':width,opacity}));
     }
@@ -99,17 +145,24 @@ export function trackLayer(host) {
     const w = host.clientWidth;
     const h = bottom - top;
     if (!Array.isArray(row?.track) || row.track.length < 2 || w <= 0 || h <= 0) return;
+    const {points,ground,stems} = trackPoints(row,project,w,true);
     const clip = svg('svg',{y:top,width:w,height:h,viewBox:[0,top,w,h].join(' '),
       overflow:'hidden',fill:'none','stroke-linejoin':'round','stroke-linecap':'round'});
     const ink = '#051926', cyan = '#5ae8ff', gold = '#ffcf62';
+    if (ground) clip.append(groundTrace('track-ground',ground));
+    if (stems) clip.append(svg('path',{class:'track-stems',d:stems,stroke:cyan,'stroke-width':1,opacity:0.45}));
     const marks = svg('g',{stroke:ink,'stroke-width':1.4});
     let path = '', loop = '', distance = 0, lastMark;
     for (let i=1; i<points.length; i++) {
       const a = points[i-1], b = points[i];
+      if (!connected(a,b,w)) continue;
       const dx = b.x-a.x, dy = b.y-a.y;
       const length = Math.hypot(dx,dy);
       if (!length) continue;
+      const line = segment(a,b);
       const highlighted = turn && a.time >= turn.start && b.time <= turn.end;
+      path += line;
+      if (highlighted) loop += line;
       distance += length;
       const x = a.x+dx/2, y = a.y+dy/2;
       if (distance >= 60 && x >= 0 && x <= w && y >= top && y <= bottom) {

@@ -215,6 +215,7 @@ export function countVisible(rows,locate) {
   const counts = Object.create(null);
   const add = key => counts[key] = (counts[key] || 0) + 1;
   for (const row of rows) {
+    if (!row.geometry || !locate(row.geometry.coordinates,row)) continue;
     add(row.category);
     if (row.stale) add(row.category + ':stale');
     if (row.classification) add(row.category + ':' + row.classification);
@@ -227,11 +228,28 @@ export function countVisible(rows,locate) {
   return counts;
 }
 
+function altitude(row) {
+  return row?.category === 'aviation' && !row.ground && !row.last_seen && Number.isFinite(row.altitude_ft) ?
+    row.altitude_ft : 0;
+}
+
+function* atHeight(groups,tilted) {
+  for (const group of groups.values()) {
+    if (!tilted || group.traffic.length < 2 || group.traffic.every(r => !altitude(r))) {
+      yield group;
+      continue;
+    }
+    const ids = group.ids.filter(id => !group.traffic.some(r => r.id === id));
+    for (const row of group.traffic) yield {traffic:[row],ids:[row.id,...ids.splice(0)]};
+  }
+}
+
 function clusters(groups,locate,selected,tilted) {
   const points = [];
   for (const {ids,traffic} of atHeight(groups,tilted)) {
     if (!traffic.length) continue;
     const row = traffic.reduce((a,b) => priority(a,selected) >= priority(b,selected) ? a : b);
+    const point = locate(row.geometry.coordinates,row);
     if (!point) continue;
     const [x,y] = point;
     points.push({row,ids:[...ids],traffic:[...traffic],x,y,rank:priority(row,selected)});
@@ -340,10 +358,16 @@ export function trafficLayer(host,open,onView,drawNames) {
     }
     const w = host.clientWidth;
     const projected = new Map();
+    const tilted = project.tilted?.();
     function locate(xy,row) {
+      const key = row || xy;
       if (!projected.has(key)) {
+        const [x,y] = project(xy,tilted ? altitude(row) : 0);
+        projected.set(key,x >= 0 && x <= w && y >= top && y <= bottom ? [x,y] : null);
       }
+      return projected.get(key);
     }
+    const markers = clusters(groups,locate,selected,tilted);
     const visible = markers.flatMap(group => group.traffic);
     const trails = all ? [...groups.values()].flatMap(group => group.traffic) : automatic ? visible : [];
     overview(trails,project,top,bottom,close);
@@ -375,7 +399,21 @@ export function trafficLayer(host,open,onView,drawNames) {
       const unknown = traffic.filter(unclassified);
       const title = traffic.length > 1 ? summary(traffic) : row.last_seen ? lastText(row) + ' / ' + row.title : row.title;
       button.setAttribute('aria-label',title);
+      const xy = row.geometry.coordinates, feet = altitude(row);
+      const heading = project.heading?.(xy,feet,row.heading);
       button.append(icon(Number.isFinite(heading) ? {...row,heading} : row));
+      if (tilted && feet > 0 && traffic.length === 1) {
+        const [u,v] = project(xy);
+        const length = Math.hypot(u-x,v-y);
+        if (length >= 5 && u >= 0 && u <= w && v >= top && v <= bottom) {
+          const line = document.createElement('span');
+          line.className = 'altitude-drop';
+          line.setAttribute('aria-hidden','true');
+          line.style.height = length + 'px';
+          line.style.transform = 'rotate(' + Math.atan2(x-u,v-y) + 'rad)';
+          button.prepend(line);
+        }
+      }
       if (differences.length) {
         const note = traffic.length > 1 ? term('anomaly') + ' / ' + differences.length : anomalyText(row);
         button.classList.add('anomaly');

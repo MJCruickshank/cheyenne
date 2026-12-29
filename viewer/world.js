@@ -456,6 +456,7 @@ async function globe(land, signal) {
     },
     fit(frame) {
       map.resize();
+      fitFlight(map,frame,currentTrack);
     },
     camera,
     center:() => map.getCenter().toArray(),project:projector(map),
