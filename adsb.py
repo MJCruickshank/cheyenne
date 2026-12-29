@@ -183,8 +183,8 @@ def in_box(lon, lat, box):
     return w <= lon <= e if w <= e else (lon >= w or lon <= e)
 
 
-def circles(view):
-    """Circles (lat, lon, radius NM) covering the view, or None when it needs more than MAX_CIRCLES."""
+def circles(view, *, max_circles=MAX_CIRCLES):
+    """Circles (lat, lon, radius NM) covering the view, or None when it needs more than max_circles."""
     w, s, e, n = view
     if e < w:
         e += 360
@@ -200,7 +200,7 @@ def circles(view):
         return [((s + n) / 2, wrap((w + e) / 2), max(5, min(MAX_RADIUS_NM, math.ceil(half / NM * 1.05))))]
     side = r_km * math.sqrt(2) * 0.97
     nx, ny = math.ceil(wkm / side), math.ceil(hkm / side)
-    if nx * ny > MAX_CIRCLES:
+    if nx * ny > max_circles:
         return None
     out = []
     for j in range(ny):

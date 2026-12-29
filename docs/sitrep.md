@@ -17,3 +17,7 @@ Select the sources in the region profile. Add optional RSS or Atom links to `fee
 **BGP**
 
 Set `bgp` to `true` in the profile with the `internet` layer. RIPEstat counts can show route changes without an outage.
+
+**Traffic**
+
+Select `aviation` for aircraft and `maritime` for ships. For private, noncommercial use, set `compare_aircraft` to `true` to compare adsb.fi with adsb.lol.

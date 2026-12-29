@@ -1,0 +1,317 @@
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import time
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from .regions import area_for, contains, https, identifier, map_area
+
+
+WEEK = 7 * 86400
+PUBLIC_SOURCE = ('id', 'name', 'url', 'license', 'interval', 'category', 'coverage', 'max_age')
+TEXT = ('location', 'metric', 'unit', 'language', 'time_precision')
+TRANSPORT = ('aviation', 'maritime')
+DETAILS = ('identity', 'registration', 'operator', 'role', 'classification', 'basis', 'receiver')
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=True, separators=(',', ':'), sort_keys=True, allow_nan=False)
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()[:16]
+
+
+def scope(region, category='aviation'):
+    return digest(encode(area_for(region, category)['boundary']).encode())
+
+
+def public_url(url):
+    parsed = urlsplit(https(url))
+    if re.search(r'[\s\\\x00-\x1f]', url) or any(
+        re.search(r'token|secret|password|signature|api.?key|auth|^key$', key, re.I)
+        for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
+    ):
+        raise ValueError('Remove credentials from the link.')
+    return url
+
+
+def aircraft_fields(item):
+    fields = {}
+    for key in ('flight', 'description'):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            fields[key] = ' '.join(value.split())[:80]
+    model = item.get('model')
+    if isinstance(model, str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9-]{0,7}', model):
+        fields['model'] = model.upper()
+    emitter = item.get('emitter')
+    if isinstance(emitter, str) and re.fullmatch('[A-D][0-7]', emitter):
+        fields['emitter'] = emitter
+    if item.get('rotorcraft') is True:
+        fields['rotorcraft'] = True
+    if item.get('ground') is True:
+        fields['ground'] = True
+    rate = item.get('vertical_fpm')
+    if type(rate) in (float, int) and -30000 <= rate <= 30000:
+        fields['vertical_fpm'] = round(rate)
+    method = item.get('position_source')
+    if isinstance(method, str) and re.fullmatch('[a-z0-9_]{1,32}', method):
+        fields['position_source'] = method
+    heading = item.get('heading')
+    if type(heading) is int and 0 <= heading < 360:
+        fields['heading'] = heading
+    altitude = item.get('altitude_ft')
+    if type(altitude) is int and -2000 <= altitude <= 100000:
+        fields['altitude_ft'] = altitude
+    speed = item.get('speed_kt')
+    if type(speed) in (int, float) and 0 <= speed <= 2500:
+        fields['speed_kt'] = speed
+    return fields
+
+
+def vessel_fields(item):
+    fields = {}
+    name = item.get('vessel_name')
+    if isinstance(name, str) and name.strip():
+        fields['vessel_name'] = ' '.join(name.split())[:80]
+    flag = item.get('flag')
+    if isinstance(flag, str) and re.fullmatch('[A-Z]{2}', flag):
+        fields['flag'] = flag
+    heading = item.get('heading')
+    if type(heading) is int and 0 <= heading < 360:
+        fields['heading'] = heading
+    speed = item.get('speed_kt')
+    if type(speed) in (float, int) and 0 <= speed < 102.3:
+        fields['speed_kt'] = speed
+    return fields
+
+
+def event_record(item, source, region):
+    when = int(item['time'])
+    key = digest(str(item['id']).encode('utf-8'))
+    row = dict(id=source['id'] + '-' + key, source=source['id'], category=source['category'],
+               title=str(item['title'])[:512], time=when, url=public_url(item.get('url') or source['url']),
+               precision=item.get('precision', 'unlocated'), status=item.get('status', 'reported'))
+    fields = TEXT
+    if source['id'] == 'ripestat' and item.get('metric') == 'bgp_routing':
+        for field in ('bgp_counts', 'bgp_previous'):
+            counts = item.get(field)
+            if isinstance(counts, list) and len(counts) == 3 and all(type(n) is int and n >= 0 for n in counts):
+                row[field] = counts
+    if row['category'] in TRANSPORT:
+        if item.get('metric') != 'transport' or not item.get('geometry') or row['precision'] != 'point':
+            raise ValueError('Supply a position report.')
+        fields += DETAILS
+        if row['category'] == 'aviation':
+            row.update(aircraft_fields(item))
+        else:
+            row.update(vessel_fields(item))
+    for field in fields:
+        if item.get(field):
+            row[field] = str(item[field])[:120]
+    if item.get('image'):
+        row['image'] = public_url(item['image'])
+    if item.get('published'):
+        row['published'] = int(item['published'])
+    if item.get('value') is not None:
+        if not math.isfinite(item['value']):
+            raise ValueError('Check the observation value.')
+        row['value'] = item['value']
+    geometry = item.get('geometry')
+    if geometry and row['precision'] in ('point', 'area'):
+        if geometry['type'] != 'Point' or not contains(area_for(region, row['category'])['boundary'], geometry['coordinates']):
+            return None
+        row['geometry'] = dict(type='Point', coordinates=geometry['coordinates'])
+    return row
+
+
+def connect(path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=30)
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS events (
+            id TEXT PRIMARY KEY, source TEXT, observed INTEGER, acquired INTEGER,
+            changed INTEGER, revision INTEGER, record TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS by_time ON events(observed);
+        CREATE TABLE IF NOT EXISTS history (id TEXT, changed INTEGER, record TEXT);
+        CREATE TABLE IF NOT EXISTS checks (
+            source TEXT PRIMARY KEY, checked INTEGER, success INTEGER, due INTEGER,
+            failures INTEGER, error TEXT, count INTEGER);
+        CREATE TABLE IF NOT EXISTS aircraft_samples (
+            source TEXT PRIMARY KEY, area TEXT, payload TEXT);
+        CREATE TABLE IF NOT EXISTS aircraft_comparison (
+            area TEXT PRIMARY KEY, compared INTEGER, missing TEXT);
+        CREATE TABLE IF NOT EXISTS aishub_counts (
+            area TEXT PRIMARY KEY, sampled INTEGER, total INTEGER, military INTEGER, law_enforcement INTEGER);
+        CREATE TABLE IF NOT EXISTS reviews (
+            id TEXT PRIMARY KEY, revision INTEGER, status TEXT, title TEXT, reviewed INTEGER);
+    """)
+    return db
+
+
+def ingest(db, source, region, items, now):
+    count = 0
+    transport = source['category'] in TRANSPORT
+    present = set()
+    with db:
+        for item in items:
+            row = event_record(item, source, region)
+            if row is None or (transport and row['time'] > now):
+                continue
+            if transport:
+                present.add(row['id'])
+            body = encode(row)
+            count += 1
+            prev = db.execute('SELECT * FROM events WHERE id=?', (row['id'],)).fetchone()
+            if prev and (prev['record'] == body or (transport and prev['observed'] > row['time'])):
+                continue
+            if prev and not transport:
+                db.execute('INSERT INTO history VALUES(?,?,?)', (row['id'], prev['changed'], prev['record']))
+            db.execute('REPLACE INTO events VALUES(?,?,?,?,?,?,?)',
+                       (row['id'], source['id'], row['time'], prev['acquired'] if prev else now,
+                        now, prev['revision'] + 1 if prev else 1, body))
+        if source['category'] == 'aviation':
+            from .comparison import record_sample
+            record_sample(db, source, region, items)
+        if source['id'] == 'openwaters' and source['category'] == 'maritime':
+            db.execute('DELETE FROM aishub_counts')
+            counts = getattr(items, 'aishub', None)
+            if region.get('aishub_counts') and counts:
+                area = scope(region, 'maritime')
+                db.execute('INSERT INTO aishub_counts VALUES(?,?,?,?,?)', (area, *counts))
+        if transport:
+            old = db.execute('SELECT id FROM events WHERE source=?', (source['id'],)).fetchall()
+            absent = [(r['id'],) for r in old if r['id'] not in present]
+            db.executemany('DELETE FROM events WHERE id=?', absent)
+            db.executemany("DELETE FROM reviews WHERE id=? AND status!='hidden'", absent)
+        db.execute('REPLACE INTO checks VALUES(?,?,?,?,0,NULL,?)',
+                   (source['id'], now, now, now + source['interval'], count))
+    return count
+
+
+def failure(db, source, now, reason, retry=0):
+    prev = check(db, source['id'])
+    failures = prev.get('failures', 0) + 1
+    wait = max(retry, source['interval'], min(3600, 60 * 2 ** min(failures, 6)))
+    with db:
+        if source.get('category') == 'aviation':
+            db.execute('DELETE FROM aircraft_comparison')
+        if source['id'] == 'openwaters':
+            db.execute('DELETE FROM aishub_counts')
+        db.execute('REPLACE INTO checks VALUES(?,?,?,?,?,?,?)',
+                   (source['id'], now, prev.get('success'), now + wait, failures, reason, prev.get('count')))
+
+
+def check(db, key):
+    row = db.execute('SELECT * FROM checks WHERE source=?', (key,)).fetchone()
+    return dict(row) if row else {}
+
+
+def review(db, key, status, title=None, now=None):
+    if status not in ('verified', 'corrected', 'hidden', 'reported'):
+        raise ValueError('Check the review status.')
+    if status == 'corrected' and not (title or '').strip():
+        raise ValueError('Supply the corrected text.')
+    row = db.execute('SELECT revision, record FROM events WHERE id=?', (key,)).fetchone()
+    if not row:
+        raise ValueError('The event does not exist.')
+    with db:
+        db.execute('REPLACE INTO reviews VALUES(?,?,?,?,?)',
+                   (key, row['revision'], status, title, now or int(time.time())))
+
+
+def canonical(url):
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if not k.startswith('utm_') and k != 'fbclid']
+    return urlunsplit(('https', parts.netloc.lower(), parts.path.rstrip('/'), urlencode(query), ''))
+
+
+def timeline(db, region, sources, now):
+    available = {}
+    for source in sources:
+        if source['category'] in TRANSPORT:
+            last = check(db, source['id'])
+            if last.get('error') or now - (last.get('success') or 0) > 2 * source['interval'] + 120:
+                continue
+        available[source['id']] = source
+    seen = set()
+    rows = db.execute("""
+        SELECT e.*, r.status, r.title, r.reviewed FROM events e
+        LEFT JOIN reviews r ON e.id=r.id AND (r.revision=e.revision OR r.status='hidden')
+        WHERE e.observed BETWEEN ? AND ? ORDER BY e.observed DESC, e.changed DESC, e.id
+    """, (now - WEEK, now))
+    for record in rows:
+        if record['source'] not in available or record['status'] == 'hidden':
+            continue
+        row = json.loads(record['record'])
+        limit = available[record['source']].get('max_age')
+        if limit and now - row['time'] > limit:
+            continue
+        area = area_for(region, row['category'])
+        if 'geometry' in row and not contains(area['boundary'], row['geometry']['coordinates']):
+            continue
+        row.update(acquired=record['acquired'], revision=record['revision'],
+                   changed=max(record['changed'], record['reviewed'] or 0))
+        if record['status']:
+            row['status'] = record['status']
+            if record['title']:
+                row['title'] = record['title']
+        category = row['category']
+        if category in TRANSPORT and row.get('metric') != 'transport':
+            continue
+        if category == 'news':
+            keys = [('url', canonical(row['url'])), ('title', row['time'] // 86400,
+                    ' '.join(re.findall(r'\w+', row['title'].casefold())))]
+        elif category in ('imagery', 'internet') and row['status'] == 'measured':
+            bucket = 86400 if category == 'imagery' else 3600
+            keys = [(row['source'], row.get('metric'), encode(row.get('geometry')), row['time'] // bucket)]
+        else:
+            keys = []
+        if not any(k in seen for k in keys):
+            seen.update(keys)
+            yield row
+
+
+def current_reports(db, region, sources, now):
+    public_region = {k: region[k] for k in ('id', 'name', 'country', 'bbox', 'center', 'timezone',
+                                              'boundary', 'layers', 'languages', 'view_bbox') if k in region}
+    public_region['bbox'] = map_area(region)
+    public_sources = []
+    for source in sources:
+        identifier(source['id'])
+        public_url(source['url'])
+        status = check(db, source['id'])
+        public = {key: source[key] for key in PUBLIC_SOURCE if key in source}
+        public.update({key: status.get(key) for key in ('success', 'checked', 'error', 'count')})
+        public_sources.append(public)
+    report = dict(version=1, region=public_region, sources=public_sources,
+                  events=list(timeline(db, region, sources, now)))
+    if region.get('compare_aircraft'):
+        from .comparison import combine
+        combine(db, region, report, now)
+    if region.get('include_ground') and 'aviation' in region['layers']:
+        report['ground'] = [dict(r, category='ground') for r in report['events'] if r.get('ground')]
+    report['events'] = [r for r in report['events'] if not r.get('ground')]
+    return report
+
+
+def snapshot(db, region, sources, now):
+    report = current_reports(db, region, sources, now)
+    if region.get('aishub_counts') and 'maritime' in region['layers']:
+        feed = next((s for s in report['sources'] if s['id'] == 'openwaters' and s['category'] == 'maritime'), None)
+        area = scope(region, 'maritime')
+        counts = db.execute('SELECT * FROM aishub_counts WHERE area=?', (area,)).fetchone()
+        if feed and counts and not feed['error'] and feed['success']:
+            stamp = counts['sampled']
+            expires = stamp + 2 * feed['interval'] + 120
+            if stamp <= feed['success'] <= now < expires:
+                military, law = counts['military'], counts['law_enforcement']
+                report['aishub'] = dict(time=stamp, expires=expires, total=counts['total'],
+                                        government=military + law, military=military, law_enforcement=law)
+    return report
