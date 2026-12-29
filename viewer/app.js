@@ -1,5 +1,6 @@
 import {anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,trafficType,turnText,unclassified} from './traffic.js';
 import {tr} from './i18n.js';
+import {airspace} from './airspace.js';
 import {inspector} from './inspect.js';
 import {nearbyPanel} from './nearby.js';
 import {retireUnusedWorker, saveBriefing, clearBriefing, hasBriefing, readBriefing} from './offline.js';
@@ -78,6 +79,14 @@ const warning = text => {
   $('alert').hidden = !text;
   $('alert').textContent = text;
 };
+const air = airspace({t,node,button,link,popup,showSources,updateHealth,selectReport,extraShips,shipSummary,
+  getMap:() => textOnly ? null : map,
+  showMap() {
+    inspection.close();
+    expand(true);
+    map.resize();
+  }
+});
 function popup(...elements) {
   $('detail').replaceChildren(...elements);
   $('panel').showModal();
@@ -175,6 +184,7 @@ function showEvent(id) {
     if (currentFeeds(row)) field(row.last_seen ? 'seenBy':'feeds',currentFeeds(row));
     if (circling(row)) detail.append(node('p',turnText(row),'circling-note'));
     field('classification',t(row.classification));
+    if (row.government && row.classification !== 'military') detail.append(node('p',t('governmentBasis'),'mini'));
     if (flightData(row)) detail.append(node('p',flightData(row)));
     if (Number.isFinite(row.vertical_fpm)) field('rate',row.vertical_fpm + ' ft/min');
     if (row.position_source) field('method',row.position_source);
@@ -335,6 +345,18 @@ function checkSummary(check) {
 }
 function showSources() {
   const items = [node('h2',t('sources')),node('p',region.timezone)];
+  if (snapshot.airspace) items.push(button(t('airspace'),air.list),air.credits('airspace'));
+  if (snapshot.position_quality) {
+    const q = snapshot.position_quality;
+    const box = node('section',undefined,'position-quality');
+    const sample = (low,total,time) => [t('lowQuality'),total ? low + '/' + total : t('none'),stamp(time)].join(' / ');
+    box.append(node('h3',t('positionQuality')),node('p',sample(q.low,q.assessed,q.time)));
+    if (q.previous_assessed != null && q.previous_low != null) {
+      box.append(node('p',t('earlier') + ' / ' + sample(q.previous_low,q.previous_assessed,q.previous_time)));
+    }
+    box.append(node('p',t('qualityBasis'),'mini'));
+    items.push(box);
+  }
   if (snapshot.air_check) items.push(checkSummary(snapshot.air_check));
   const copy = button(t('offline'),manageCopy);
   copy.id = 'manage-copy';
@@ -356,7 +378,7 @@ function showSources() {
   popup(...items);
 }
 function updateHealth() {
-  const missing = snapshot.sources.some(lateSource);
+  const missing = snapshot.sources.some(lateSource) || air.stale();
   $('health').style.setProperty('--color',missing || offline ? 'var(--amber)' : 'var(--sea)');
   $('checked').textContent = t(offline ? 'offline' : missing ? 'stale' : 'updated') + ' ' + stamp(latest.generated);
   $('report-time').textContent = local(latest.generated,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -444,6 +466,7 @@ function sidebar() {
       $('layer-list').append(label);
     }
   }
+  air.layer($('layer-list'));
   for (const kind of ['country','border','lake','river']) {
     if (!map?.layers.has(kind)) continue;
     const label = node('label');
@@ -464,6 +487,7 @@ function sidebar() {
 function reset() {
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
+  air.reset();
   if (map) for (const [kind,on] of map.layers) if (!on) map.showLayer(kind,true);
   $('craft').value = 'all';
   picked = trafficFilter = '';
@@ -660,6 +684,7 @@ function drawFacts(items,events) {
   counters.push(showTurns);
   showTurns({circling:craft.filter(circling).length});
   updateCounts = (locate,visible) => {
+    air.view(visible);
     const counts = countVisible(visible,locate);
     for (const update of counters) update(counts);
   };
@@ -817,6 +842,7 @@ function translate() {
   $('close').setAttribute('aria-label',t('close'));
   $('text').textContent = t(textOnly ? 'map':'text');
   if (region) {
+    air.update(snapshot,offline);
     sidebar();
     render();
   }
@@ -842,6 +868,7 @@ function expand(on) {
 function reader(on) {
   if (on) expand(false);
   textOnly = on;
+  air.update(snapshot,offline);
   document.body.classList.toggle('reader', on);
   $('text').textContent = t(on ? 'map':'text');
   if (!on) {
@@ -854,7 +881,8 @@ async function startMap() {
   const fail = () => {reader(true);warning(t('unavailableMap'));};
   try {
     const mod = await import('./map.js');
-    map = await mod.makeMap(region,showMark,fail,(locate,visible) => updateCounts(locate,visible));
+    map = await mod.makeMap(region,showMark,fail,(locate,visible) => updateCounts(locate,visible),air.details);
+    air.update(snapshot,offline);
     $('area').hidden = !region.view_bbox;
     sidebar();
     render();
@@ -917,6 +945,7 @@ async function refresh() {
     if (error instanceof SiteError && ['401','403'].includes(error.message)) {
       authDenied = true;
       $('panel').close();
+      air.update({},true);
       document.querySelector('main').hidden = true;
       $('region').textContent = '';
       $('area').hidden = true;
@@ -991,6 +1020,7 @@ $('sources').onclick = $('health').onclick = () => {if (snapshot) showSources();
 $('panel').onclick = e => {if (e.target === $('panel')) $('panel').close();};
 function poll() {
   if (document.hidden || authDenied) return;
+  air.tick();
   if (now() > trafficDeadline) render();
   refresh();
 }
@@ -998,7 +1028,9 @@ document.addEventListener('visibilitychange',poll);
 window.addEventListener('online',poll);
 setInterval(poll,30000);
 setInterval(() => {
-  if (!document.hidden && !offline && !authDenied && now() > trafficDeadline) render();
+  if (document.hidden || offline || authDenied) return;
+  air.tick();
+  if (now() > trafficDeadline) render();
 },1000);
 translate();
 refresh();

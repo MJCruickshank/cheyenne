@@ -106,6 +106,10 @@ def _unknown_reason(row):
 
 
 def classify(row, military_source=None, caution=""):
+    owner = row.get("operator", "").upper()
+    if re.search(r"\b(GOVERNMENT OF|MINISTRY OF|DEPARTMENT OF PUBLIC SAFETY|POLICE DEPARTMENT|"
+                 r"STATE POLICE|CUSTOMS AND BORDER PROTECTION|SHERIFF(?:'S|S)? OFFICE)\b", owner):
+        row["government"] = True
     category = row.get("emitter")
     role = {"A1": "Light aircraft", "A7": "Rotorcraft", "B1": "Glider", "B6": "Uncrewed aircraft"}.get(category)
     if military_source:

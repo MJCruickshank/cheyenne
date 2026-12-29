@@ -59,6 +59,15 @@ def test_release(tmp_path, aliases):
     db.close()
 
 
+def test_separate_cache(tmp_path):
+    from sitrep.publish import check_output
+    cache = tmp_path / 'cache'
+    for path in (cache, cache / 'site', tmp_path):
+        with pytest.raises(ValueError, match='cache'):
+            check_output(path)
+    check_output(tmp_path / 'site')
+
+
 def test_local_land(tmp_path):
     from sitrep.publish import assets
     region = load_region("jamaica")
@@ -105,6 +114,24 @@ def test_world_link(tmp_path):
     export(db, region, [SOURCE], out, TIME, world=True)
     assert 'id="world" href="../" >' in page.read_text()
     db.close()
+
+
+def test_airspace_publish_modes(tmp_path, monkeypatch):
+    import publish
+    import sys
+    calls = []
+    profile = tmp_path / 'region.json'
+    profile.write_text(json.dumps(dict(load_region('jamaica'), airspace=True)))
+    monkeypatch.setattr(publish, 'STATE', str(tmp_path))
+    monkeypatch.setattr(publish, 'collect', lambda *args: calls.append('feeds'))
+    monkeypatch.setattr('sitrep.airspace.refresh_airspace', lambda region: calls.append('airspace'))
+    args = ['publish.py', '--region', str(profile), '--output', str(tmp_path / 'site')]
+    for extra, expected in [(['--offline'], []), (['--airspace-only'], ['airspace']),
+                            (['--traffic-only'], ['feeds']), ([], ['feeds', 'airspace'])]:
+        calls.clear()
+        monkeypatch.setattr(sys, 'argv', args + extra)
+        publish.main()
+        assert calls == expected
 
 
 def test_broken_publish(tmp_path):

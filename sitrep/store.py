@@ -53,6 +53,8 @@ def aircraft_fields(item):
         fields['emitter'] = emitter
     if item.get('rotorcraft') is True:
         fields['rotorcraft'] = True
+    if item.get('government') is True:
+        fields['government'] = True
     if item.get('ground') is True:
         fields['ground'] = True
     rate = item.get('vertical_fpm')
@@ -322,6 +324,11 @@ def snapshot(db, region, sources, now):
     from .tracks import mark_turns
     report = current_reports(db, region, sources, now)
     mark_turns(db, region, report['events'], now)
+    if region.get('airspace') and any(s['id'] == 'adsbfi' for s in sources):
+        from .comparison import samples_for
+        quality = samples_for(db, region).get('adsbfi', {}).get('quality')
+        if quality and 0 <= now - quality['time'] < 3600:
+            report['position_quality'] = quality
     if region.get('publish_last_seen') and 'aviation' in region['layers']:
         from .last_seen import markers
         report['last_seen'] = markers(db, region, report, now)

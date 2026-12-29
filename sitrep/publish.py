@@ -7,6 +7,7 @@ import time
 import zlib
 from pathlib import Path
 
+import common
 from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
@@ -39,7 +40,7 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
+    names = ('airspace.js', 'airspace.css', 'airspace-map.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
              'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css')
     files = {name: (ROOT / 'viewer' / name).read_bytes() for name in names}
     files['maritime-registration.js'] = (ROOT / 'web' / 'js' / 'maritime-registration.js').read_bytes()
@@ -103,15 +104,27 @@ def locations(region, bounds):
     return rows
 
 
-def export(db, region, sources, output, now=None, *, world=False, land=None):
-    now = int(time.time()) if now is None else now
+def check_output(output):
     output = Path(output)
-    if output.is_symlink() or output.resolve() in (ROOT, ROOT / 'web', ROOT / 'viewer'):
+    target = output.resolve()
+    cache = Path(common.CACHE).resolve()
+    if target.is_relative_to(cache) or cache.is_relative_to(target):
+        raise ValueError('Keep the cache and the output in separate directories.')
+    if output.is_symlink() or target in (ROOT, ROOT / 'web', ROOT / 'viewer'):
         raise ValueError('Use a separate output directory.')
     for parent in ('assets', 'data', 'data/snapshots'):
         if (output / parent).is_symlink():
             raise ValueError('Remove the link from the output directory.')
+
+
+def export(db, region, sources, output, now=None, *, world=False, land=None):
+    now = int(time.time()) if now is None else now
+    output = Path(output)
+    check_output(output)
     data = snapshot(db, region, sources, now)
+    if region.get('airspace'):
+        from .airspace import read_airspace
+        data['airspace'] = read_airspace(region, now)
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
     files = assets(region, land=land)

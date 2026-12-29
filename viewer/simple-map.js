@@ -108,7 +108,7 @@ export function mapNames(host,base,hidden) {
   };
 }
 
-export function makeSimpleMap(region, open, base, onView, background) {
+export function makeSimpleMap(region, open, base, onView, background, openAirspace) {
   const byId = id => document.getElementById(id);
   const host = byId('map');
   const tools = byId('tools'), facts = byId('facts'), timeline = byId('scale');
@@ -143,6 +143,44 @@ export function makeSimpleMap(region, open, base, onView, background) {
   let track, loop, previous, refit = false;
   let center = [lon,lat], zoom = 1, scale, middle;
   const touches = new Map();
+  const restrictions = element('g',{'fill-rule':'evenodd','stroke-linejoin':'round'});
+  const points = [];
+  let pressed;
+  function setAirspace(data) {
+    pressed = null;
+    points.length = 0;
+    restrictions.replaceChildren();
+    for (const {geometry,properties} of data.features) {
+      const {id,label,color,selected,scheduled} = properties;
+      const group = element('g',{class:'airspace-shape','data-notice':id,role:'button',
+        tabindex:0,'aria-label':label,cursor:'pointer',stroke:color,fill:color});
+      group.append(element('title',{},label));
+      if (geometry.type === 'Point') {
+        group.append(element('circle',{r:15,opacity:0}),element('circle',{r:selected ? 8 : 6,
+          stroke:'#14212c','stroke-width':2}));
+        points.push([group,geometry.coordinates]);
+      } else {
+        const polygon = geometry.type.endsWith('Polygon');
+        const outline = element('g',{'stroke-width':selected ? 3 : 2,
+          fill:polygon ? color : 'none','fill-opacity':selected ? 0.27 : 0.12});
+        if (scheduled) outline.setAttribute('stroke-dasharray','6 4');
+        paths(outline,geometry);
+        const hit = outline.cloneNode(true);
+        hit.removeAttribute('stroke-dasharray');
+        hit.setAttribute('stroke-width',14);
+        hit.setAttribute('opacity',0);
+        group.append(hit,outline);
+      }
+      group.addEventListener('keydown',e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openAirspace?.(id);
+        }
+      });
+      restrictions.append(group);
+    }
+    draw();
+  }
   host.replaceChildren(svg);
   const hidden = new Set();
   const drawTraffic = trafficLayer(host,open,onView,mapNames(host,base,hidden));
@@ -168,7 +206,16 @@ export function makeSimpleMap(region, open, base, onView, background) {
     const dx = middle[0] - center[0]*scale*ratio, dy = middle[1] + center[1]*scale;
     const project = ([x,y]) => [dx + x*scale*ratio,dy - y*scale];
     shore.setAttribute('transform',`translate(${dx} ${dy}) scale(${scale*ratio} ${-scale})`);
+    restrictions.setAttribute('transform',shore.getAttribute('transform'));
+    for (const [group,[x,y]] of points) {
+      group.setAttribute('transform',`translate(${x} ${y}) scale(${1/(scale*ratio)} ${-1/scale})`);
+    }
     svg.replaceChildren(shore);
+    if (restrictions.childElementCount) {
+      restrictions.toggleAttribute('inert',!!track);
+      restrictions.setAttribute('pointer-events',track ? 'none' : 'visiblePainted');
+      svg.append(restrictions);
+    }
     if (land.length || cities.length) {
       svg.append(element('text',{x:w-8,y:h-5,'text-anchor':'end',fill:'#a5b8c5','font-size':10},'Natural Earth'));
     }
@@ -232,17 +279,28 @@ export function makeSimpleMap(region, open, base, onView, background) {
     return [e.clientX-box.left,e.clientY-box.top];
   }
   svg.onpointerdown = e => {
-    if (e.target.closest('[role=button]') || e.button !== 0) return;
+    pressed = null;
+    const notice = e.target.closest('.airspace-shape');
+    if ((!notice && e.target.closest('[role=button]')) || e.button !== 0) return;
+    pressed = notice && !touches.size ? {id:notice.dataset.notice,x:e.clientX,y:e.clientY} : null;
     svg.setPointerCapture(e.pointerId);
     touches.set(e.pointerId,locationOnMap(e));
   };
   svg.onpointermove = e => {
     if (!touches.has(e.pointerId)) return;
+    if (pressed && Math.hypot(e.clientX-pressed.x,e.clientY-pressed.y) < 6) return;
+    pressed = null;
     const from = gesture();
     touches.set(e.pointerId,locationOnMap(e));
     const to = gesture();
     move(from,to,to[2]/from[2]);
   };
+  svg.onclick = e => {
+    const id = pressed?.id || (!e.detail && e.target.closest('.airspace-shape')?.dataset.notice);
+    pressed = null;
+    if (id) openAirspace?.(id);
+  };
+  svg.onpointercancel = () => {pressed = null;};
   svg.onlostpointercapture = e => touches.delete(e.pointerId);
   svg.ondblclick = e => {
     if (!e.target.closest('[role=button]')) move(locationOnMap(e),middle,2);
@@ -257,6 +315,7 @@ export function makeSimpleMap(region, open, base, onView, background) {
   draw();
   return {
     cities,
+    setAirspace,
     showLayer(kind,on) {
       if (on) hidden.delete(kind);
       else hidden.add(kind);

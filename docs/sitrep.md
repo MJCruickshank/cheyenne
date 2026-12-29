@@ -57,3 +57,7 @@ Export each region to a separate directory under `dist/world` with `--world`. Th
 ```sh
 python3 tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_land.zip
 ```
+
+**Airspace**
+
+Select FAA sources in `airspace` by state, control center or country section. Do not use this map to plan a flight.

@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="@ASSETS@inspect.css">
 <link rel="stylesheet" href="@ASSETS@nearby.css">
 <title>Cheyenne</title>
+<link rel="stylesheet" href="@ASSETS@airspace.css">
 </head>
 <body>
 <header>
@@ -19,6 +20,12 @@
   <img src="@ASSETS@icon-180.png" alt="" width="34" height="34">
   <strong>Cheyenne</strong><span id="region"></span>
   <button id="area" hidden aria-controls="map" aria-pressed="false" data-t="fullArea">Full area</button>
+  <div id="live-counts" hidden>
+    <button id="hud-air"><b>--</b><span data-t="officialShort">Mil + gov</span></button>
+    <button id="hud-ships"><b>--</b><span data-t="maritime">Ships</span></button>
+    <button id="hud-notams"><b>--</b><span>NOTAM</span></button>
+    <button id="hud-age"><b>--</b><span data-t="ageShort">Age</span></button>
+  </div>
   <button id="health"><i></i><span id="checked"></span><time id="report-time"></time></button>
   <button id="sources" data-t="sources">Sources</button>
 </header>
