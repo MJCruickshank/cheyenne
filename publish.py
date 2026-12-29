@@ -67,6 +67,9 @@ def main():
             if region.get('airspace'):
                 from sitrep.airspace import refresh_airspace
                 refresh_airspace(region)
+            if region.get('orbits'):
+                from sitrep.orbit_feed import refresh_orbits
+                refresh_orbits()
             if region.get('satellite'):
                 from tools.prepare_imagery import refresh_imagery
                 refresh_imagery(region)

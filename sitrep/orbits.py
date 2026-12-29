@@ -196,6 +196,9 @@ def read_orbits(region):
     if any(p.is_symlink() for p in paths):
         raise ValueError('Remove the link from the orbit file.')
     files = [p for p in paths if p.exists()]
+    if not files:
+        from .orbit_feed import cached_feed
+        return cached_feed()
     if len(files) != 1 or not files[0].is_file():
         raise ValueError('Use one orbit file for each region.')
     path = files[0]

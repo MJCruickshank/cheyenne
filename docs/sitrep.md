@@ -130,6 +130,10 @@ The world map counts each craft and location once where regions overlap.
 
 Select **3D** to see a flight path above the ground track. A missing altitude leaves a gap. Select the compass to turn north up.
 
+**Satellites**
+
+Use the region ID as the name of a TLE, GP JSON, or OMM CSV file. For updates, set `CHEYENNE_ORBIT_SOURCE=celestrak` or set `CHEYENNE_SSN_URL` to an HTTPS feed. Local files take priority.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.
