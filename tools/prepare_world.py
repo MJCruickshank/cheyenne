@@ -118,6 +118,10 @@ def build(output, land, borders=False, satellite=False, infrared=False):
     if folder.is_symlink() or (folder / 'index.html').exists():
         raise ValueError('Use a separate directory for the world assets.')
     page = render(entries)
+    if borders:
+        from tools.world_borders import political_map
+        install(folder / 'borders.geojson', encode(political_map(land.parent)).encode('ascii'))
+        page = page.replace('id="map"', 'id="map" data-borders')
     install(folder / 'land.geojson', encode(coastline(land)).encode('ascii'))
     for path in assets():
         install(folder / path.name, path.read_bytes())

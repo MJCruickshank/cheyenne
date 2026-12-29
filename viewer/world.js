@@ -1,3 +1,4 @@
+import {worldBorders} from './world-borders.js';
 import {orbits} from './orbits.js';
 import {worldArea} from './world-area.js';
 import {cameraControls,fitFlight,projector} from './perspective.js';
@@ -22,6 +23,7 @@ for (const [value,label] of [['all','allCraft'],['exclude','excludeCivilian'],['
 }
 $('#layers').before(craft);
 const counters = new Map();
+const drawWorldCountries = worldBorders(host,() => view,() => currentTrack,read,draw);
 const drawTraffic = trafficLayer(host, show, (locate,visible) => {
   for (const [key,label] of counters) {
     const value = String(counts[key] || 0);
@@ -565,6 +567,7 @@ function tick() {
   $('#clock-time').textContent = hms(now);
   $('#clock-date').textContent = dmy(now);
 }
+
 
 tick();
 setInterval(tick,1000);

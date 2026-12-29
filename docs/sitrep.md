@@ -148,6 +148,10 @@ Open **Sources** to check the latest sample, coverage, and time of the next chec
 
 Copy a profile from `regions/` to a private directory. The examples have no news feeds.
 
+**Country borders**
+
+Use `tools/prepare_world.py --borders` with the Natural Earth country and boundary files in the land file directory.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.
