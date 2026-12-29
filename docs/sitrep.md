@@ -97,3 +97,7 @@ Set `satellite_history` to a value from 1 to 7, including the current image. Dat
 **Trends**
 
 Use `--trends DIR` with Cheyenne CSV files to show charts for night lights, vegetation, and burned areas.
+
+**WebGL recovery**
+
+The board resumes updates when the browser restores the graphics context.

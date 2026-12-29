@@ -135,7 +135,20 @@ function plotInterval() {
 export function invalidate() { dirty = true; }
 
 export function startLoop(onTick) {
+  let restoring = false;
+  map.on('webglcontextlost', () => { restoring = true; });
   const frame = () => {
+    if (restoring) {
+      if (!map.style || !map.getSource('cy-sats')) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      restoring = false;
+      dirty = true;
+      plotAOI(S.resultMeta.aoi);
+      plotHighlights();
+      plotFootprints();
+    }
     const wall = performance.now();
     const now = clock.now();
     if (dirty || wall - lastPlot > plotInterval()) {

@@ -186,6 +186,7 @@ export function initGlobe(view, land) {
       if (!settled && e && e.error && /style/i.test(String(e.error.message))) { settled = true; reject(e.error); }
       else console.warn('map:', e && e.error ? e.error.message : e);
     });
+    map.on('webglcontextlost', () => empty.clear());
     map.on('load', () => {
       if (!land) addIcons();
       addBoardLayers(land);
@@ -216,7 +217,7 @@ export function syncPadding() {
 const empty = new Set();          // sources last given no features: setting them empty again would only redraw
 
 export function setData(id, features) {
-  const src = map && map.getSource(id);
+  const src = map?.style && map.getSource(id);
   if (!src) return;
   if (Array.isArray(features) && !features.length) {
     if (empty.has(id)) return;
