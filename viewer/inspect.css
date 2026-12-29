@@ -61,3 +61,10 @@ body.inspecting #credits,body.inspecting #attribution{z-index:3}
 }
 #map .vehicle.with-military svg{border-radius:5px;border:2px solid #ffc08b;background:#141e2a;padding:1px}
 #map .vehicle.with-military.stale svg{border-style:dashed}
+#map .view-camera{position:absolute;right:9px;top:60px;z-index:4;display:flex;align-items:center;background:#0b1c2bef;border:1px solid #547182;border-radius:14px;box-shadow:0 2px 9px #02101954;overflow:hidden}
+#map .view-camera button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;height:44px;width:44px;padding:0;min-width:0;background:transparent;color:#e3f6ff;font:650 14px/1 system-ui;border:none;border-radius:0}
+#map .view-camera button:hover,#map .view-camera button:focus-visible{background:#1c394b;outline:2px solid #77e7d6;outline-offset:-3px}
+#map #view-3d[aria-pressed=true]{color:#87eedf;background:#153b40;border-left:1px solid #395c66}
+#map #view-north{font:500 10px/1 ui-monospace,monospace}
+#map #view-north span:first-child{width:16px;height:19px;clip-path:polygon(50% 0,95% 100%,50% 76%,5% 100%);background:linear-gradient(90deg,#f4fbff 50%,#77b6c8 50%)}
+body.map-only #map .view-camera,body:has(#legend:not([hidden])) #map .view-camera{display:none}

@@ -375,6 +375,7 @@ export function trafficLayer(host,open,onView,drawNames) {
       const unknown = traffic.filter(unclassified);
       const title = traffic.length > 1 ? summary(traffic) : row.last_seen ? lastText(row) + ' / ' + row.title : row.title;
       button.setAttribute('aria-label',title);
+      button.append(icon(Number.isFinite(heading) ? {...row,heading} : row));
       if (differences.length) {
         const note = traffic.length > 1 ? term('anomaly') + ' / ' + differences.length : anomalyText(row);
         button.classList.add('anomaly');

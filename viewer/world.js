@@ -1,3 +1,4 @@
+import {cameraControls,fitFlight,projector} from './perspective.js';
 import {initGlobe, map, setGridVisible, updateNight} from './globe.js';
 import {S} from './state.js';
 import {flatFrame,inspector,trackFrame} from './inspect.js';
@@ -128,6 +129,8 @@ function draw() {
   const place = (x,y) => ({left:x + 'px', top:y + 'px'});
   if (currentTrack) {
     const frame = trackFrame(host,currentTrack,focusLoop);
+    const occupied = view.camera ? [view.camera.reserve(frame.top)] : [];
+    drawTraffic(traffic,view.project,frame.top,height-frame.bottom,null,occupied,currentTrack,view.zoomRatio());
     return;
   }
   for (const row of observations) {
@@ -163,6 +166,7 @@ function draw() {
     }
   }
   const reserved = used.map(([x,y]) => ({left:x-23,right:x+23,top:y-23,bottom:y+23}));
+  if (view.camera) reserved.push(view.camera.reserve(controls.offsetTop+controls.offsetHeight+8));
   drawTraffic(traffic,view.project,50,height-16,null,reserved,null,view.zoomRatio());
 }
 
@@ -434,7 +438,11 @@ async function globe(land, signal) {
   if (signal.aborted) throw Error();
   const initialZoom = () => Math.max(0,Math.log2(Math.min(host.clientWidth,host.clientHeight)/208));
   let saved;
+  const camera = cameraControls(map,host,() => {
+    if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
+  });
   map.on('webglcontextlost',() => {
+    camera.remove();
     map.remove();
     view = flat(land);
     if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
@@ -449,6 +457,7 @@ async function globe(land, signal) {
     fit(frame) {
       map.resize();
     },
+    camera,
     center:() => map.getCenter().toArray(),project:projector(map),
     paint:() => {setGridVisible(grid);S.showNight = night;updateNight(Date.now());draw();},
     zoomRatio:() => 2 ** (map.getZoom()-initialZoom()),

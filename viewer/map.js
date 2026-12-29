@@ -1,3 +1,4 @@
+import {cameraControls,fitFlight,projector} from './perspective.js';
 import {positions,trafficLayer} from './traffic.js';
 import {makeSimpleMap,mapCities,mapNames} from './simple-map.js';
 import {trackFrame} from './inspect.js';
@@ -174,11 +175,16 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   let current = empty, notices = empty;
   const hidden = new Set();
   const drawTraffic = trafficLayer(map.getContainer(),open,onView,mapNames(map.getContainer(),base,hidden));
+  let groups = new Map(), trafficBoxes = [], track, loop, previous, camera;
+  const project = projector(map);
   function draw() {
     if (!loaded) return;
     const pad = track ? trackFrame(map.getContainer(),track,loop) : padding();
     const ratio = startZoom === undefined ? 1 : 2 ** (map.getZoom()-startZoom);
     const {clientWidth:w,clientHeight:h} = map.getContainer();
+    const controls = camera.reserve(pad.top);
+    const reserved = [controls,...reserve(project,w,pad.top,h-pad.bottom)];
+    trafficBoxes = [controls,...drawTraffic(groups,project,pad.top-6,h-pad.bottom+6,null,reserved,track,ratio)];
   }
   let loaded = false;
   let labels = [];
@@ -258,6 +264,10 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   }
   map.on('load', () => {
     onLoad();
+    camera = cameraControls(map,map.getContainer(),() => {
+      if (track) fitTrack();
+      else fitted = false;
+    });
     loaded = true;
     for (const kind of hidden) showLayer(kind,false);
     if (track) fitTrack();
@@ -297,6 +307,10 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     bounds() {
       const {top,right,bottom,left} = padding();
       const host = map.getContainer();
+      const x = host.clientWidth-right, y = host.clientHeight-bottom;
+      const corners = [[left,top],[x,top],[x,y],[left,y]].map(p => map.unproject(p));
+      const xs = corners.map(p => p.lng), ys = corners.map(p => p.lat);
+      return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
     },
     setAirspace(data) {
       notices = data;
@@ -310,6 +324,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     },
     resize,
     track(row,focusLoop,refit) {
+      if (row && !track) previous = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing(),fitted};
       track = row;
       loop = focusLoop;
       if (!track && previous) {
@@ -323,6 +338,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     },
     remove() {
       observer.disconnect();
+      camera?.remove();
       satellite(false);
       map.remove();
     },
