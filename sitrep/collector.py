@@ -203,3 +203,6 @@ def collect(db, region, pairs, now=None):
         traffic = [s for s, _ in pairs if s['category'] in categories]
         report = current_reports(db, region, traffic, finished)
         save_positions(db, region, report['events'], finished)
+        if 'aviation' in categories:
+            from .last_seen import save
+            save(db, region, report, finished, {s['id'] for s, _ in due if s['category'] == 'aviation'})

@@ -15,7 +15,7 @@ def record_sample(db, source, region, items):
     if key == 'adsblol' and hasattr(items, 'area'):
         previous = samples_for(db, region).get(key, {}).get('excluded_by_area', {})
     db.execute('DELETE FROM aircraft_samples WHERE source=?', (key,))
-    if region.get('compare_aircraft') and hasattr(items, 'stamp'):
+    if (region.get('compare_aircraft') or region.get('publish_last_seen')) and hasattr(items, 'stamp'):
         sample = dict(stamp=items.stamp, end=items.end, seen=sorted(items.seen),
                       excluded=sorted(items.excluded))
         if hasattr(items, 'area'):
