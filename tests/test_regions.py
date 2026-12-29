@@ -44,6 +44,7 @@ def test_regions(tmp_path):
     {'aircraft_source': 'other'},
     {'bgp': 'false'},
     {'compare_aircraft': 1},
+    {'publish_tracks': 'true'},
 ])
 def test_source_settings(tmp_path, bad):
     region = dict(load_region('jamaica'), **bad)

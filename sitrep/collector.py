@@ -11,7 +11,7 @@ from pathlib import Path
 
 from common import CACHE, SSL_CTX, USER_AGENT, log
 from .regions import https, identifier
-from .store import TRANSPORT, check, digest, failure, ingest
+from .store import TRANSPORT, check, current_reports, digest, failure, ingest
 
 
 def adapters(region):
@@ -197,3 +197,9 @@ def collect(db, region, pairs, now=None):
         air = [s for s, _ in due if s['id'] in AIR_FEEDS]
         if len(air) == 2:
             save_comparison(db, region, air, finished)
+    categories = {s['category'] for s, _ in due if s['category'] in TRANSPORT}
+    if categories:
+        from .tracks import save_positions
+        traffic = [s for s, _ in pairs if s['category'] in categories]
+        report = current_reports(db, region, traffic, finished)
+        save_positions(db, region, report['events'], finished)

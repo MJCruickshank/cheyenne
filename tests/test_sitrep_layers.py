@@ -39,7 +39,7 @@ def _geo(*features):
 def test_sources_and_limits():
     total = 0
     for region in (sample_region(), load_region("jamaica")):
-        assert {s["id"] for s in sources(region)} == {"adsblol", "openwaters"}
+        assert {s["id"] for s in sources(region)} == {"adsblol", "openwaters", "usgs", "firms", "gibs"}
         for s in sources(region):
             assert s["url"].startswith("https://") and s["license"] and s["coverage"] and s["interval"] > 0
             if s["category"] in ("maritime", "aviation"):
@@ -47,7 +47,7 @@ def test_sources_and_limits():
         air = _source("adsblol", region)
         total += len(air["_circles"]) * (86400 // air["interval"])
         region["layers"] = ["hazards"]
-        assert not sources(region)
+        assert {s["id"] for s in sources(region)} == {"usgs", "firms"}
     assert 0 < total < 500
 
 
@@ -201,10 +201,48 @@ def test_exclude_points_in_a_hole():
     assert not _run("openwaters", _geo(_feature(123456780, -79.91, 22.13, **p)), region)[0]
 
 
-@pytest.mark.parametrize("key", ["openwaters", "adsblol"])
+def test_usgs():
+    p = dict(type="earthquake", time=NOW * 1000 + 300, mag=3.4, place="Example", url="https://invalid.example/")
+    events, _ = _run("usgs", _geo(_feature("us1", -80, 22, **p), _feature("us2", -81, 25, **p),
+                                  _feature("us3", -80, 22, **p, status="deleted"), {}, None))
+    assert len(events) == 1
+    event = events[0]
+    assert event["id"] == "us1" and event["value"] == 3.4 and event["time"] == NOW
+    assert event["url"] == "https://earthquake.usgs.gov/earthquakes/eventpage/us1"
+
+
+def test_firms():
+    rows = (b"latitude,longitude,frp,acq_date,acq_time,confidence\n"
+            b"22,-79,9.3,2026-01-03,0204,nominal\n"
+            b"22,-79,8.4,2026-01-03,0204,low\n"
+            b"22,-79,8.4,2026-01-01,0204,high\n"
+            b"25,-79,10.2,2026-01-03,1159,high\n"
+            b"22,-79,NaN,2026-01-03,1159,high\n"
+            b"22,-79,9.2,2026-01-03,2500,high\n")
+    events, _ = _run("firms", rows)
+    assert len(events) == 1 and events[0]["value"] == 9.3
+    assert events[0]["time"] == NOW - (9 * 60 + 56) * 60
+    assert events[0]["geometry"]["coordinates"] == [-79, 22]
+
+
+@pytest.mark.parametrize("key", ["usgs", "firms", "openwaters", "gibs", "adsblol"])
 def test_reject_invalid_data(key):
     with pytest.raises(ValueError):
         _run(key, b"<html>Service error</html>")
+
+
+def test_satellite_images():
+    data = b"<Domain>2026-01-01T10:00:00Z/2026-01-03T11:40:00Z/PT10M</Domain>"
+    events, _ = _run("gibs", data)
+    assert len(events) == 1 and events[0]["time"] == NOW - 1200
+    url = urlsplit(events[0]["image"])
+    query = parse_qs(url.query)
+    assert url.hostname == "gibs.earthdata.nasa.gov" and query["LAYERS"] == ["GOES-East_ABI_GeoColor"]
+    assert query["TIME"] == ["2026-01-03T11:40:00Z"] and query["BBOX"] == ["-84,20,-75,24"]
+    zone = dict(bbox=[137, 34, 141, 37], layers=["imagery"])
+    events, _ = _run("gibs", b"<Domain>2025-01-01/2026-01-03/P1D</Domain>", zone)
+    assert events[0]["time_precision"] == "day" and "TIME=2026-01-02" in events[0]["image"]
+    assert "VIIRS_NOAA20" in events[0]["image"]
 
 
 def test_undocumented_ship_license():
@@ -233,6 +271,8 @@ def test_aircraft_area_and_provider(monkeypatch):
     assert row["classification"] == "military" and row["basis"].startswith("adsb.fi ")
     assert row["flight"] == "ACX042" and row["description"] == "Rotorcraft"
     assert row["url"] == "https://adsb.fi" and region["bbox"][3] == 24
+    quake = _feature("other", -80.5, 26.1, title="Quake", type="earthquake", time=NOW*1000)
+    assert not _run("usgs", _geo(quake), region)[0]
 
 
 def _pair(monkeypatch, primary, secondary, delta=0):

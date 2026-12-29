@@ -1,3 +1,4 @@
+import math
 import urllib.error
 
 import pytest
@@ -239,6 +240,25 @@ def test_aircraft_comparison_hidden(database, air_checks):
     assert 'aaaa01' not in str(report).lower() and 'aaaa02' not in str(report).lower()
 
 
+def test_track_after_aircraft_comparison(database, air_checks):
+    feeds, run = air_checks
+    area = dict(REGION, publish_tracks=True, compare_aircraft=True)
+    _, rows = run(0, area)
+    assert all('track' not in row for row in rows.values())
+    feeds['adsbfi'][0]['lon'] = -79.01
+    feeds['adsbfi'][1].update(lon=-79.03, dbFlags=8)
+    _, rows = run(40, area)
+    shared = rows['ICAO AAAA01']
+    assert shared['track'] == [[NOW - 1, -79, 22], [NOW + 39, -79.01, 22]]
+    assert 'ICAO AAAA02' not in rows and 'track' not in rows['ICAO AAAA03']
+    review(database, shared['id'], 'hidden', now=NOW + 41)
+    _, rows = run(80, area)
+    assert 'ICAO AAAA01' not in rows
+    review(database, shared['id'], 'reported', now=NOW + 81)
+    _, rows = run(120, area)
+    assert 'track' not in rows['ICAO AAAA01']
+
+
 def test_vessel_details_and_coverage(database):
     import json
     from sitrep.layers import collect as sample, sources
@@ -270,3 +290,75 @@ def test_vessel_details_and_coverage(database):
     assert ship['heading'] == 125 and ship['speed_kt'] == 3.1
     assert ship['receiver'] == 'udp' and ship['vessel_name'] == 'Leisure boat'
     assert not snapshot(database, REGION, [source], NOW+1801)['events']
+
+
+@pytest.mark.parametrize('category, interval, radius, expiry', [('aviation', 35, .02, 100), ('maritime', 75, .003, 360)])
+def test_turn_history(database, category, interval, radius, expiry):
+    source = dict(SOURCE, category=category, interval=interval, max_age=1800)
+    item = dict(ITEM, metric='transport', precision='point', identity='One', classification='unknown')
+
+    def worker(source, region, fetch, now):
+        angle = (now - NOW) * math.pi / (4 * interval)
+        xy = [-80 + radius * math.cos(angle), 22 + radius * math.sin(angle)]
+        return [dict(item, time=now, geometry=dict(type='Point', coordinates=xy))]
+
+    for index in range(9):
+        stamp = NOW + interval * index
+        collect(database, REGION, [(source, worker)], stamp)
+        event = snapshot(database, REGION, [source], stamp)['events'][0]
+        if index < 6:
+            assert 'circling' not in event
+    assert event['circling']['direction'] == 'counterclockwise'
+    assert event['circling']['samples'] >= 7 and event['circling']['end'] == stamp
+    assert event['circling']['expires'] == stamp + expiry
+    assert 'positions' not in event and 'track' not in event
+    enabled = dict(REGION, publish_tracks=True)
+    published = snapshot(database, enabled, [source], stamp)['events'][0]
+    track = published['track']
+    assert [point[0] for point in track] == [NOW + i * interval for i in range(9)]
+    assert track[-1] == [stamp, *event['geometry']['coordinates']]
+    turn = published['circling']
+    assert turn == event['circling'] and track[-turn['samples']][0] == turn['start']
+    changed = dict(enabled, **{category + '_bbox': [-81, 21, -79, 23]})
+    assert {'circling', 'track'}.isdisjoint(snapshot(database, changed, [source], stamp)['events'][0])
+    expired = snapshot(database, enabled, [source], stamp + expiry + 1)['events']
+    assert all({'circling', 'track'}.isdisjoint(row) for row in expired)
+    collect(database, REGION, [(source, worker)], stamp + 7300)
+    assert database.execute('SELECT count(*) FROM positions').fetchone()[0] == 1
+    assert 'circling' not in snapshot(database, REGION, [source], stamp + 7300)['events'][0]
+
+
+@pytest.mark.parametrize('category, gap', [('aviation', 100), ('maritime', 360)])
+def test_track_breaks(database, category, gap):
+    region = dict(REGION, publish_tracks=True)
+    source = dict(SOURCE, category=category, interval=30)
+    item = dict(ITEM, metric='transport', precision='point', identity='One', track=[[NOW, 0, 0]])
+
+    def update(offset, longitude):
+        point = dict(type='Point', coordinates=[longitude, 22])
+        record = dict(item, geometry=point, time=NOW + offset)
+        collect(database, region, [(source, lambda *args: [record])], NOW + offset)
+        return snapshot(database, region, [source], NOW + offset)['events'][0].get('track')
+
+    assert update(0, -80) is None
+    assert len(update(30, -80.001)) == 2
+    assert update(60, -79) is None
+    assert update(90, -79.001) == [[NOW + 60, -79, 22], [NOW + 90, -79.001, 22]]
+    assert update(91 + gap, -79.002) is None
+    assert len(update(121 + gap, -79.003)) == 2
+
+
+def test_ambiguous_tracks(database):
+    region = dict(REGION, publish_tracks=True)
+    source = dict(SOURCE, category='maritime', interval=60)
+
+    def worker(source, region, fetch, now):
+        labels = ['One', ' ONE ', 'unknown', 'Two']
+        return [dict(ITEM, id=index, metric='transport', precision='point', identity=label, time=now,
+                     geometry=dict(type='Point', coordinates=[-80 + index / 10, 22 + (now-NOW) / 60000]))
+                for index, label in enumerate(labels)]
+
+    for stamp in (NOW, NOW + 60):
+        collect(database, region, [(source, worker)], stamp)
+    rows = snapshot(database, region, [source], stamp)['events']
+    assert len(rows) == 4 and [row['identity'] for row in rows if 'track' in row] == ['Two']
