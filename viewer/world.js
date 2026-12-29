@@ -1,3 +1,4 @@
+import {worldClouds} from './world-clouds.js';
 import {worldImagery} from './world-imagery.js';
 import {worldBorders} from './world-borders.js';
 import {orbits} from './orbits.js';
@@ -571,6 +572,7 @@ function tick() {
 
 
 if (host.hasAttribute('data-satellite')) worldImagery(host,() => view);
+if (host.hasAttribute('data-infrared')) worldClouds(host,() => view,read);
 tick();
 setInterval(tick,1000);
 reload();

@@ -118,6 +118,20 @@ def build(output, land, borders=False, satellite=False, infrared=False):
     if folder.is_symlink() or (folder / 'index.html').exists():
         raise ValueError('Use a separate directory for the world assets.')
     page = render(entries)
+    if infrared:
+        import common
+        import time
+        from tools.world_clouds import FRAMES, current, refresh
+        cache = Path(common.CACHE) / 'sitrep/earth'
+        satellite = True
+        try:
+            refresh(cache, time.time())
+        except (OSError, ValueError, HTTPException, LookupError) as error:
+            print('Cannot update the infrared map.', type(error).__name__, file=sys.stderr)
+        if current(cache, time.time()):
+            for name in FRAMES:
+                install(folder / name, (cache / name).read_bytes())
+            page = page.replace('id="map"', 'id="map" data-infrared')
     if satellite:
         import common
         from tools.world_imagery import blue_marble

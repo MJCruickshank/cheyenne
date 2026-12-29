@@ -112,3 +112,7 @@ body.inspecting #area-line,body.inspecting #area-surface{display:none}
   #controls{gap:2px}
   #controls button{min-width:36px;padding-inline:4px}
 }
+
+#cloud-notice{display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px solid var(--line);font-size:11px;line-height:1.35;color:#add2d4;text-transform:none;letter-spacing:normal}
+#world-clouds{min-height:44px;padding:6px 9px;font-size:12px}
+#world-clouds[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 -2px var(--ink);background:#113630}
