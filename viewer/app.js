@@ -1,4 +1,6 @@
 import {flightLinks,anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
+import {mapTools} from './map-tools.js';
+import {openBoard,openContents,readView,viewLink} from './board.js';
 import {tr} from './i18n.js';
 import {airspace} from './airspace.js';
 import {inspector} from './inspect.js';
@@ -32,6 +34,7 @@ let locations = [], extraLayers = [];
 const defaultLayers = () => new Set([...region.layers,...extraLayers.filter(cat => !optionalLayers.includes(cat))]);
 const inspection = inspector($('workspace'),{
   start() {
+    marks?.close();
     wasExpanded = $('events').hidden;
     $('legend').hidden = true;
     $('layers').setAttribute('aria-expanded','false');
@@ -559,6 +562,7 @@ function sidebar() {
   sel.value = trafficFilter ? picked + ':' + trafficFilter : picked;
 }
 function reset() {
+  marks?.close();
   hideStale = false;
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
@@ -590,6 +594,7 @@ function choose(cat,kind = '') {
   render();
 }
 function mapOnly(on) {
+  if (on) marks?.close();
   if (on && !$('legend').hidden) $('layers').click();
   if (on) expand(true);
   const control = $('map-toggle');
@@ -890,6 +895,7 @@ function drawFacts(items,events,hidden) {
     counters.push(updateStats);
   }
   updateCounts = (locate,visible) => {
+    marks?.draw();
     air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
     for (const row of hidden) {
@@ -1043,6 +1049,9 @@ function drawFeed() {
 }
 function translate() {
   document.documentElement.lang = lang;
+  const title = lang === 'es' ? 'Buscar y usar herramientas' : 'Search and tools';
+  $('board').title = title;
+  $('board').setAttribute('aria-label',title);
   $('hud-age').querySelector('span').dataset.t = region?.compact_controls ? 'lastCheck' : 'ageShort';
   mapOnly(!!region?.compact_controls && document.body.classList.contains('map-only'));
   for (const item of document.querySelectorAll('[data-t]')) item.textContent = t(item.dataset.t);
@@ -1080,6 +1089,7 @@ function expand(on) {
   requestAnimationFrame(() => map?.resize());
 }
 function reader(on) {
+  if (on) marks?.close();
   if (on) mapOnly(false);
   if (on) expand(false);
   textOnly = on;
@@ -1098,7 +1108,10 @@ async function startMap() {
     const mod = await import('./map.js');
     map = await mod.makeMap(region,showMark,fail,(locate,visible) => updateCounts(locate,visible),air.details);
     air.update(snapshot,offline);
+    marks = mapTools({host:$('map'),workspace:$('workspace'),region,button,node,popup,getMap:() => map});
+    $('board').disabled = false;
     $('area').hidden = !region.view_bbox;
+    restoreView();
     sidebar();
     render();
   } catch {
@@ -1184,6 +1197,33 @@ for (const category of ['aviation','maritime']) {
   $('total-' + category).prepend(icon({category,classification:'civilian'}));
 }
 $('map-toggle').onclick = () => mapOnly(!document.body.classList.contains('map-only'));
+$('board').disabled = true;
+function restoreView() {
+  const view = readView(region);
+  if (!view) return;
+  const allowed = id => [...$(id).options].some(o => o.value === view[id]);
+  if (allowed('craft')) $('craft').value = view.craft;
+  if (allowed('category')) [picked,trafficFilter = ''] = view.category.split(':');
+  hideStale = !!region.show_saved_traffic && view.hideStale === true;
+  period = view.period;
+  active = new Set([...region.layers,...extraLayers].filter(cat => view.active.includes(cat)));
+  document.body.classList.toggle('all-tracks',view.tracks === true);
+  document.body.classList.toggle('no-auto-tracks',view.manual === true);
+  for (const [kind,on] of map.layers) if (on !== view.layers.includes(kind)) map.showLayer(kind,!on);
+  if (view.airspace === false) $('map-airspace')?.click();
+  map.fit(view.bounds);
+}
+$('board').onclick = () => {
+  if (!map || textOnly || authDenied || inspection.current) return;
+  const l = (en,es) => lang === 'es' ? es : en;
+  const actions = [
+    ['draw-tools',l('Measure and draw','Medir y dibujar'),l('Pins, ruler and notes','Puntos, regla y notas'),marks.open,
+      'M2 16 16 2l6 6L8 22ZM6 12l3 3m1-7 2 2m2-6 3 3'],
+  ];
+  openBoard({node,button,popup,map,region,t,rows:currentEvents,report:selectReport,actions,
+    share:() => viewLink({map,period,active,hideStale,craft:$('craft').value,category:$('category').value,
+      airspace:$('map-airspace')?.checked})});
+};
 $('stats-toggle').onclick = showStats;
 $('clear-stat').onclick = () => {
   onlyNew = false;
@@ -1220,6 +1260,14 @@ $('turns').onclick = () => {
   choose('','circling');
 };
 document.addEventListener('keydown',e => {
+  if (e.key === '/' && !$('panel').open && !inspection.current && !$('board').disabled &&
+      !textOnly && !authDenied && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      !e.target.closest('input,textarea,select,[contenteditable]') && !$('workspace').classList.contains('placing-mark')) {
+    e.preventDefault();
+    $('board').click();
+    $('locate')?.focus();
+    return;
+  }
   if (e.key !== 'Escape' || $('panel').open) return;
   if (inspection.current) return inspection.close();
   if (document.body.classList.contains('map-only')) return mapOnly(false);
