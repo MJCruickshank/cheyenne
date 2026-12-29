@@ -216,6 +216,7 @@ export function countVisible(rows,locate) {
   for (const row of rows) {
     if (!row.geometry || !locate(row.geometry.coordinates)) continue;
     add(row.category);
+    if (row.stale) add(row.category + ':stale');
     if (row.classification) add(row.category + ':' + row.classification);
     const type = trafficType(row);
     if (type) add(type);

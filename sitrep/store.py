@@ -323,8 +323,9 @@ def current_reports(db, region, sources, now, *, saved=None):
     public_region = {k: region[k] for k in ('id', 'name', 'country', 'bbox', 'center', 'timezone',
                                               'boundary', 'layers', 'languages', 'view_bbox') if k in region}
     public_region['bbox'] = map_area(region)
-    if region.get('show_saved_traffic') is True:
-        public_region['show_saved_traffic'] = True
+    for key in ('show_saved_traffic', 'compact_controls'):
+        if region.get(key) is True:
+            public_region[key] = True
     public_sources = []
     for source in sources:
         identifier(source['id'])

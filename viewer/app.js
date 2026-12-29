@@ -21,6 +21,7 @@ const t = name => tr(name,lang);
 const since = Number(get('visited'));
 let latest, snapshot, region, sources, map, active, picked = '', offline = false, busy = false;
 let trafficFilter = '', trafficDeadline = Infinity;
+let hideStale = false;
 const staleSources = new Set();
 const trafficGroups = new Map();
 let refreshError = '', lastPoll = 0;
@@ -469,10 +470,27 @@ async function manageCopy() {
   }));
   popup(...items);
 }
+function staleSwitch(id) {
+  const label = node('label',undefined,'stale-switch');
+  const check = node('input');
+  check.type = 'checkbox';
+  check.id = id;
+  check.checked = hideStale;
+  check.onchange = () => {
+    hideStale = check.checked;
+    for (const other of document.querySelectorAll('.stale-switch input')) other.checked = hideStale;
+    render();
+  };
+  label.append(node('span',t('hideStale')),check);
+  return label;
+}
 function sidebar() {
   const sel = $('category');
   sel.replaceChildren(new Option(t('allLayers'),''));
   $('layer-list').replaceChildren();
+  if (region.show_saved_traffic && region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
+    $('layer-list').append(staleSwitch('hide-stale'));
+  }
   if (snapshot.events.some(r => r.track?.length >= 2)) {
     for (const [id,flag,name,on] of [['all-tracks','all-tracks','allTracks',true],
                                     ['zoom-tracks','no-auto-tracks','zoomTracks',false]]) {
@@ -551,6 +569,7 @@ function sidebar() {
   sel.value = trafficFilter ? picked + ':' + trafficFilter : picked;
 }
 function reset() {
+  hideStale = false;
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
   air.reset();
@@ -580,13 +599,110 @@ function choose(cat,kind = '') {
   sidebar();
   render();
 }
+function mapOnly(on) {
+  if (on && !$('legend').hidden) $('layers').click();
+  if (on) expand(true);
+  const control = $('map-toggle');
+  control.setAttribute('aria-pressed',String(on));
+  control.title = t(on ? 'showControls' : 'hideControls');
+  control.setAttribute('aria-label',control.title);
+  if (document.body.classList.contains('map-only') === on) return;
+  document.body.classList.toggle('map-only',on);
+  requestAnimationFrame(() => map?.resize());
+}
+function updateStats() {
+  if (!$('panel').open) return;
+  for (const action of $('detail').querySelectorAll('[data-stat]')) {
+    const source = document.querySelector(action.dataset.stat);
+    action.hidden = !source || source.hidden;
+    if (action.hidden) continue;
+    const amount = source.querySelector('b').textContent;
+    const ages = action.nextElementSibling;
+    if (ages?.classList.contains('position-counts')) {
+      ages.querySelector('.current-count').textContent = t('currentPositions') + ' ' + (source.dataset.current ?? '--');
+      ages.querySelector('.stale-count').textContent = t('staleTraffic') + ' ' + (source.dataset.stale ?? '--');
+      ages.querySelector('.hidden-count').hidden = !hideStale || !(Number(source.dataset.stale) > 0);
+    }
+    const total = action.querySelector('b');
+    if (total.textContent !== amount) total.textContent = amount;
+    if (!action.dataset.label) action.querySelector('span').textContent = source.querySelector('span').textContent;
+    action.title = source.title;
+    if (source.hasAttribute('aria-pressed')) action.setAttribute('aria-pressed',source.getAttribute('aria-pressed'));
+    const segment = action.segment;
+    if (segment) {
+      segment.hidden = !(Number(amount) > 0);
+      segment.style.flexGrow = Number(amount) || 0;
+    }
+  }
+}
+function showStats() {
+  const panel = node('div',undefined,'map-stats');
+  const filter = $('category').value ? $('category').selectedOptions[0].text : $('craft').selectedOptions[0].text;
+  const time = document.querySelector('#periods [aria-pressed=true],#days [aria-pressed=true]');
+  panel.append(node('h2',t('statistics')),node('p',[t('inView'),filter,time?.textContent].filter(Boolean).join(' / ')));
+  if (region.show_saved_traffic) panel.append(staleSwitch('stats-hide-stale'));
+  function add(parent,selector,label) {
+    const source = document.querySelector(selector);
+    if (!source || source.hidden) return;
+    const control = button('',() => {
+      $('panel').close();
+      document.querySelector(selector)?.click();
+    });
+    control.dataset.stat = selector;
+    if (label) control.dataset.label = label;
+    control.append(node('span',label),node('b'));
+    parent.append(control);
+    return control;
+  }
+  for (const category of ['aviation','maritime']) {
+    if (!region.layers.includes(category)) continue;
+    const sea = category === 'maritime';
+    const section = node('div',undefined,'breakdown ' + category);
+    const title = add(section,sea ? '#facts [data-layer=ship-total]' : '#facts [data-layer=air-total]',t(category));
+    title.prepend(icon({category,classification:'civilian'}));
+    if (region.show_saved_traffic) {
+      const ages = node('div',undefined,'position-counts');
+      ages.append(node('span','','current-count'),node('span','','stale-count'),node('span',t('hidden'),'hidden-count'));
+      section.append(ages);
+    }
+    const bar = node('div',undefined,'class-bar');
+    bar.setAttribute('aria-hidden','true');
+    const classes = node('div',undefined,'classes');
+    for (const kind of ['civilian','military','unknown']) {
+      const segment = node('i',undefined,kind);
+      const control = add(classes,'#facts [data-layer=' + (sea ? 'ship-' : '') + kind + ']');
+      control.className = kind;
+      control.segment = segment;
+      bar.append(segment);
+    }
+    section.append(bar,classes);
+    panel.append(section);
+  }
+  const traffic = node('div',undefined,'stat-grid');
+  add(traffic,'#turns');
+  add(traffic,'#facts [data-layer=anomaly]');
+  for (const kind of ['milPlanes','helicopters','govShips']) add(traffic,'#brief [data-kind=' + kind + ']');
+  const hud = !$('live-counts').hidden;
+  if (hud && region.layers.includes('aviation')) add(traffic,'#hud-air',t('officialShort'));
+  if (hud && region.layers.includes('maritime')) add(traffic,'#hud-ships',t('shipList'));
+  panel.append(traffic);
+  const area = node('div',undefined,'stat-grid');
+  for (const kind of ['power','internet','hazards']) add(area,'#facts [data-layer=' + kind + ']');
+  if (hud) add(area,'#hud-notams');
+  add(area,'#brief [data-kind=news]');
+  if (area.childElementCount) panel.append(node('h3',t('regionTotals') + ' / ' + region.name),area);
+  const extra = extraShips();
+  if (extra) panel.append(shipSummary(extra));
+  popup(panel);
+  updateStats();
+}
 function periodRows(row) {
   if (period === 'week' || (row.stale && period === 'day')) return true;
   const hours = period === 'day' ? 24 : period;
   if (typeof hours === 'number') return row.time >= latest.generated - hours*3600;
   return local(row.time,{day:'numeric',month:'numeric'}) === period;
 }
-function drawFacts(items,events) {
+function drawFacts(items,events,hidden) {
   const box = $('facts');
   const turns = $('turns');
   const counters = [];
@@ -612,6 +728,11 @@ function drawFacts(items,events) {
       b.setAttribute('aria-label',label(value));
       if (value !== '--') counters.push(counts => {
         const count = String(counts[cat && filter ? cat + ':' + filter : cat || filter] || 0);
+        if (!filter) {
+          const old = counts[cat + ':stale'] || 0;
+          b.dataset.current = Number(count) - old;
+          b.dataset.stale = old + (counts[cat + ':hidden'] || 0);
+        }
         if (total.lastChild.nodeValue === count) return;
         total.lastChild.nodeValue = count;
         b.title = label(count);
@@ -754,9 +875,38 @@ function drawFacts(items,events) {
   };
   counters.push(showTurns);
   showTurns({circling:craft.filter(circling).length});
+  const compact = !!region.compact_controls && traffic;
+  $('stats-toggle').hidden = !compact;
+  const clear = $('clear-stat');
+  clear.hidden = !compact || !($('category').value || $('query').value || onlyNew);
+  if (!clear.hidden) {
+    const label = $('category').value ? $('category').selectedOptions[0].text : onlyNew ? t('since') : $('query').value;
+    clear.querySelector('span').textContent = label;
+    clear.setAttribute('aria-label',t('clear') + ' / ' + label);
+    $('craft').hidden = true;
+  }
+  if (compact) {
+    for (const [category,kind] of [['aviation','air-total'],['maritime','ship-total'],['anomaly','anomaly']]) {
+      const value = box.querySelector('[data-layer=' + kind + '] b');
+      const total = $('total-' + category);
+      total.parentElement.hidden = !value;
+      if (!value) continue;
+      const sync = () => {
+        if (total.lastChild.nodeValue !== value.textContent) total.lastChild.nodeValue = value.textContent;
+      };
+      sync();
+      counters.push(sync);
+    }
+    counters.push(updateStats);
+  }
   updateCounts = (locate,visible) => {
     air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
+    for (const row of hidden) {
+      if (!row.geometry || !locate(row.geometry.coordinates)) continue;
+      const key = row.category + ':hidden';
+      counts[key] = (counts[key] || 0) + 1;
+    }
     for (const update of counters) update(counts);
   };
 }
@@ -795,16 +945,18 @@ function render() {
   const query = $('query').value.toLowerCase().trim();
   const clock = now();
   staleSources.clear();
-  const events = trafficRows(snapshot.events,clock);
-  const matches = events.filter(row => onlyNew ? row.changed > since : periodRows(row));
+  const reports = trafficRows(snapshot.events,clock);
+  const matches = reports.filter(row => onlyNew ? row.changed > since : periodRows(row));
   const pins = (snapshot.last_seen || []).filter(r => r.expires > clock)
     .map(r => ({...r,category:'lastSeen'}));
   const ground = trafficRows(snapshot.ground || [],clock);
-  trafficStatus(events,ground);
+  trafficStatus(reports,ground);
+  const shown = row => !hideStale || row.metric !== 'transport' || !row.stale;
+  const events = hideStale ? reports.filter(shown) : reports;
+  $('layers').classList.toggle('current-only',hideStale);
   const choice = $('craft').value;
   const include = row => craftMatches(row,choice);
-  currentEvents = [...events,...locations,...pins,...ground].filter(include);
-  drawFacts(matches,events);
+  currentEvents = [...events,...locations,...pins,...ground.filter(shown)].filter(include);
   const traffic = snapshot.sources.filter(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
   trafficDeadline = Math.min(...traffic.map(s => s.success + (s.max_age || 2 * s.interval + 120)));
   for (const pin of pins) trafficDeadline = Math.min(trafficDeadline,pin.expires-1);
@@ -816,19 +968,23 @@ function render() {
     const report = events.find(r => r.source === 'ripestat' && r.metric === 'bgp_routing');
     if (report && report.time + 21600 >= clock) trafficDeadline = Math.min(trafficDeadline,report.time + 21600);
   }
-  for (const row of [...events,...ground]) {
+  for (const row of [...reports,...ground]) {
     const limit = !row.stale && sources.get(row.source).max_age;
     if (limit && row.time + limit >= clock) trafficDeadline = Math.min(trafficDeadline,row.time + limit);
     if (circling(row) && row.circling.expires) trafficDeadline = Math.min(trafficDeadline,row.circling.expires);
   }
-  const rows = matches.filter(row => include(row) && active.has(row.category) && (!picked || picked === row.category) &&
+  const selected = matches.filter(row => include(row) && active.has(row.category) && (!picked || picked === row.category) &&
     (trafficFilter === 'circling' ? circling(row) :
       trafficFilter === 'anomaly' ? anomaly(row) : trafficFilter === 'difference' ? !!row.missing_feed :
         trafficFilter === 'verified' ? row.status === 'verified' :
         !trafficFilter || row.classification === trafficFilter || trafficType(row) === trafficFilter) &&
     (!query || [row.title,row.location,sources.get(row.source).name,row.id,row.operator,row.role,row.model,row.description,
       row.classification,registration(row),row.identity,row.vessel_name,currentFeeds(row),anomalyText(row),turnText(row)].join(' ').toLowerCase().includes(query)));
+  const hidden = hideStale ? selected.filter(row => !shown(row)) : [];
+  const rows = hidden.length ? selected.filter(shown) : selected;
+  drawFacts(hideStale ? matches.filter(shown) : matches,events,hidden);
   const places = trafficFilter || onlyNew ? [] : [...pins.filter(periodRows),...ground.filter(periodRows),...locations].filter(row =>
+    shown(row) &&
     include(row) && (!picked || row.category === picked) && (query || active.has(row.category)) &&
     (!query || [row.title,row.source,row.identity,row.flight,row.model,t(row.category)].join(' ').toLowerCase().includes(query)));
   if (query || picked) rows.push(...places);
@@ -898,6 +1054,8 @@ function drawFeed() {
 }
 function translate() {
   document.documentElement.lang = lang;
+  $('hud-age').querySelector('span').dataset.t = region?.compact_controls ? 'lastCheck' : 'ageShort';
+  mapOnly(!!region?.compact_controls && document.body.classList.contains('map-only'));
   for (const item of document.querySelectorAll('[data-t]')) item.textContent = t(item.dataset.t);
   $('lang').lang = lang === 'es' ? 'en' : 'es';
   $('lang').textContent = lang === 'es' ? 'English' : 'Espa\u00f1ol';
@@ -933,6 +1091,7 @@ function expand(on) {
   requestAnimationFrame(() => map?.resize());
 }
 function reader(on) {
+  if (on) mapOnly(false);
   if (on) expand(false);
   textOnly = on;
   air.update(snapshot,offline);
@@ -971,6 +1130,9 @@ function display(result, saved) {
   offline = saved;
   const first = !region;
   region = snapshot.region;
+  if (!region.show_saved_traffic) hideStale = false;
+  document.body.classList.toggle('compact',!!region.compact_controls);
+  $('map-toggle').hidden = !region.compact_controls;
   sources = new Map(snapshot.sources.map(s => [s.id,s]));
   locations = snapshot.locations || [];
   const added = new Set(locations.map(row => row.category));
@@ -1016,6 +1178,8 @@ async function refresh() {
   } catch (error) {
     if (error instanceof SiteError && ['401','403'].includes(error.message)) {
       authDenied = true;
+      mapOnly(false);
+      $('map-toggle').hidden = true;
       $('panel').close();
       air.update({},true);
       $('saved-traffic').hidden = true;
@@ -1041,6 +1205,16 @@ async function refresh() {
     busy = false;
   }
 }
+for (const category of ['aviation','maritime']) {
+  $('total-' + category).prepend(icon({category,classification:'civilian'}));
+}
+$('map-toggle').onclick = () => mapOnly(!document.body.classList.contains('map-only'));
+$('stats-toggle').onclick = showStats;
+$('clear-stat').onclick = () => {
+  onlyNew = false;
+  $('query').value = '';
+  choose('');
+};
 $('saved-traffic').onclick = showSources;
 $('lang').onclick = () => {lang = lang === 'en' ? 'es':'en';put('lang',lang);translate();};
 $('layers').onclick = () => {
@@ -1073,6 +1247,7 @@ $('turns').onclick = () => {
 document.addEventListener('keydown',e => {
   if (e.key !== 'Escape' || $('panel').open) return;
   if (inspection.current) return inspection.close();
+  if (document.body.classList.contains('map-only')) return mapOnly(false);
   if (!$('legend').hidden) $('layers').click();
   else if ($('events').hidden) expand(false);
 });

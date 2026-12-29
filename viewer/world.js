@@ -31,7 +31,7 @@ const drawTraffic = trafficLayer(host, show, (locate,visible) => {
 const origin = regions.length === 1 ? regions[0].center : [0,20];
 let points = [], traffic = new Map(), view;
 let grid = true, night = true;
-let loading = false, selectedFlag = '';
+let loading = false, selectedFlag = '', hideStale = false;
 let currentTrack, focusLoop;
 let detailRegions = new Set();
 const inspection = inspector(host,{
@@ -238,14 +238,25 @@ function refresh() {
   }
   const available = [...items.values()];
   const choice = craft.value;
-  points = available.filter(row => craftMatches(row,choice));
+  const matching = available.filter(row => craftMatches(row,choice));
+  const included = row => !hideStale || !row.stale;
+  points = matching.filter(included);
   inspection.sync(points);
-  const flagged = {anomaly:points.filter(anomaly),circling:points.filter(circling)};
-  traffic = positions((selectedFlag ? flagged[selectedFlag] : points).filter(r =>
-    (r.metric === 'transport' || r.metric === 'location') && !disabled.has(r.category)));
+  const flagged = {anomaly:matching.filter(anomaly),circling:matching.filter(circling)};
+  const selected = (selectedFlag ? flagged[selectedFlag] : matching).filter(r =>
+    (r.metric === 'transport' || r.metric === 'location') && !disabled.has(r.category));
+  traffic = positions(selected.filter(included));
   const panel = $('#layers');
   panel.replaceChildren();
   counters.clear();
+  if (regions.some(region => region.showSavedTraffic)) {
+    panel.append(h('button',{dataset:{category:'hide-stale'},'aria-pressed':String(hideStale),
+      onclick:() => {
+        hideStale = !hideStale;
+        refresh();
+        panel.querySelector('[data-category="hide-stale"]').focus({preventScroll:true});
+      }},tr('hideStale','en')));
+  }
   if (available.some(r => r.track?.length >= 2 && !r.last_seen)) {
     const toggle = h('button',{dataset:{category:'tracks'},
       'aria-pressed':String(document.body.classList.contains('all-tracks')),
@@ -297,9 +308,10 @@ function refresh() {
   }
   const times = regions.map(r => r.generated).filter(Number.isFinite);
   const failed = regions.filter(r => r.failed).map(r => r.code);
-  const reports = points.filter(r => r.metric === 'transport' && !r.last_seen && !disabled.has(r.category));
+  const reports = selected.filter(r => r.metric === 'transport' && !r.last_seen);
   const aged = reports.filter(r => r.stale).length;
-  const status = aged === reports.length ? 'Stale positions' : (reports.length - aged) + ' current / ' + aged + ' stale';
+  const status = aged === reports.length && !hideStale ? 'Stale positions' :
+    (reports.length - aged) + ' current / ' + aged + ' stale' + (hideStale ? ' ' + tr('hidden','en') : '');
   $('#status').textContent = [aged && status,
     limited.size && 'Rate limit (HTTP 429) / ' + [...limited].join(', '),
     times.length && 'Updated ' + date(Math.min(...times)),
@@ -346,7 +358,7 @@ async function load(region) {
     region.limited = error.status === 429;
     if (region.snapshot && (error.status === 401 || error.status === 403)) {
       Object.assign(region,{reports:[],sources:[],locations:[],lastSeen:[],
-        snapshot:null,generated:null,comparedAt:null});
+        snapshot:null,generated:null,comparedAt:null,showSavedTraffic:false});
       if (detailRegions.has(region)) {
         $('#detail').close();
         $('#rows').replaceChildren();
@@ -506,6 +518,7 @@ async function start() {
     for (const cat of optionalLayers) disabled.add(cat);
     craft.value = 'all';
     selectedFlag = '';
+    hideStale = false;
     grid = night = true;
     for (const id of ['grid','night']) {
       const button = $('#' + id);

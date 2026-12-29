@@ -1,5 +1,7 @@
 const terms = {
   currentPositions: ['Current','Actuales'],
+  hideStale: ['Hide stale positions','Ocultar posiciones desactualizadas'],
+  hidden: ['hidden','ocultas'],
   regionalPositions: ['Positions in the region','Posiciones en la regi\u00f3n'],
   stalePosition: ['Stale position','Posici\u00f3n desactualizada'],
   staleTraffic: ['Stale','Sin actualizar'],
@@ -65,6 +67,10 @@ const terms = {
   noMovement: ['The reported position did not change.','La posici\u00f3n no cambi\u00f3.'],
   noTrack: ['No continuous track is available for this position.','No hay una ruta continua para esta posici\u00f3n.'],
   inView: ['In view','En el mapa'],
+  hideControls: ['Hide controls','Ocultar controles'], showControls: ['Show controls','Mostrar controles'],
+  lastCheck: ['Last check','Consulta'],
+  stats: ['Stats','Datos'], statistics: ['Statistics','Estad\u00edsticas'],
+  regionTotals: ['Region','Regi\u00f3n'], shipList: ['Ship list','Lista de buques'],
   circling: ['Loitering','En espera'], positions: ['positions','posiciones'],
   clockwise: ['clockwise','sentido horario'], counterclockwise: ['counterclockwise','sentido antihorario'],
   radius: ['radius','radio'],
