@@ -42,6 +42,7 @@ def icon(size):
 
 def reader_assets():
     names = ('perspective.js', 'trends.js', 'trends.css',
+            'orbits.js', 'orbits.css',
             'products.js', 'products.css',
             'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
@@ -137,6 +138,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if region.get('orbits') is True:
+        from .orbits import read_orbits
+        data['orbits'] = read_orbits(region)
     if region.get('airspace'):
         from .airspace import read_airspace
         data['airspace'] = read_airspace(region, now)

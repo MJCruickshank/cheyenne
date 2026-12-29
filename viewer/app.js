@@ -1,4 +1,5 @@
 import {flightLinks,anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
+import {orbits} from './orbits.js';
 import {showProducts} from './products.js';
 import {notebook} from './notebook.js';
 import {mapTools} from './map-tools.js';
@@ -900,6 +901,7 @@ function drawFacts(items,events,hidden) {
   }
   updateCounts = (locate,visible) => {
     marks?.draw();
+    orbitView?.draw();
     air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
     for (const row of hidden) {
@@ -1232,6 +1234,10 @@ $('board').onclick = () => {
     const products = snapshot.products;
     actions.push(['products',l('Imagery','Im\u00e1genes'),products.length > 1 ? l('Compare dates','Comparar fechas') : l('View and save','Ver y guardar'),
       () => showProducts({products,node,button,popup,assetBase}),'M3 4h18v16H3ZM3 17l6-6 4 4 3-3 5 5M15 8h1v1h-1z']);
+  }
+  if (snapshot.orbits?.length) {
+    actions.push(['orbits',l('Satellites','Sat\u00e9lites'),l('Tracks and passes','Rutas y pasos'),orbitView.open,
+      'M8 11l5-5 5 5-5 5ZM2 9l4-4 3 3-4 4ZM15 17l4-4 3 3-4 4ZM4 16q0 4 4 4m-6-4q0 6 6 6']);
   }
   openBoard({node,button,popup,map,region,t,rows:currentEvents,report:selectReport,actions,
     share:() => viewLink({map,period,active,hideStale,craft:$('craft').value,category:$('category').value,
