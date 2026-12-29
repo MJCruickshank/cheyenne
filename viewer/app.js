@@ -158,6 +158,10 @@ function showEvent(id) {
   if (row.metric === 'location') {
     const items = [tag(row),node('h2',row.title),node('p',row.source),
       node('p',row.geometry.coordinates.slice().reverse().join(', '))];
+    if (row.category === 'detections') {
+      items.push(node('p',new Date(row.time*1000).toISOString().slice(0,19).replace('T',' ') + ' UTC'),
+        node('p',row.info),node('p',t('detectionNote'),'mini'));
+    }
     if (row.category === 'navaids') items.push(node('p',t('radioNote'),'mini'));
     if (map && !textOnly) items.push(button(t('nearArea'),() => showArea(row)),button(t('show'),() => {
       $('panel').close();
@@ -1161,7 +1165,7 @@ function display(result, saved) {
   document.body.classList.toggle('compact',!!region.compact_controls);
   $('map-toggle').hidden = !region.compact_controls;
   sources = new Map(snapshot.sources.map(s => [s.id,s]));
-  locations = snapshot.locations || [];
+  locations = [...(snapshot.locations || []),...(snapshot.detections || [])];
   const added = new Set(locations.map(row => row.category));
   if (snapshot.last_seen) added.add('lastSeen');
   if (snapshot.ground) added.add('ground');

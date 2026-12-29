@@ -127,11 +127,15 @@ def check_output(output):
             raise ValueError('Remove the link from the output directory.')
 
 
-def export(db, region, sources, output, now=None, *, world=False, land=None, products_dir=None, trends_dir=None):
+def export(db, region, sources, output, now=None, *, world=False, land=None, products_dir=None, trends_dir=None,
+           detections=None):
     now = int(time.time()) if now is None else now
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if detections is not None:
+        from .detections import load_detections
+        data['detections'] = load_detections(detections, data['region']['bbox'], output)
     if trends_dir is not None:
         data['trends'] = load_trends(trends_dir, output)
     if region.get('orbits') is True:

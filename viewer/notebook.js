@@ -25,7 +25,7 @@ function record(row,source,region,sources) {
   const value = Number.isFinite(row.value) ? [row.value,row.unit].filter(v => v != null).join(' ') : '';
   const stamp = [term(row.category),when].filter(Boolean).join(' / ');
   const info = [row.stale && term('stalePosition'),row.status && term(row.status),
-    row.precision === 'mention' && term('mention'),place,value].filter(Boolean).join(' / ');
+    row.precision === 'mention' && term('mention'),place,value,row.category === 'detections' && row.info].filter(Boolean).join(' / ');
   const feeds = Array.isArray(row.feeds) ? row.feeds.map(id => sources?.get(id)) : [];
   const credits = new Set([source,...feeds].filter(Boolean).map(feed =>
     [feed.name,feed.license].filter(Boolean).join(' / ')));

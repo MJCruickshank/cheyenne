@@ -94,7 +94,7 @@ export async function saveBriefing(data) {
     const urls = names.map(name => new URL(name, bundle).href)
     for (const [i, url] of urls.entries()) await cache.put(url, responses[i])
     const events = data.snapshot.events.map(({track,...row}) => row)
-    const {last_seen, ground, products, orbits, trends, ...snapshot} = data.snapshot
+    const {last_seen, ground, products, orbits, trends, detections, ...snapshot} = data.snapshot
     await cache.put(key, new Response(JSON.stringify({latest: data.latest, snapshot: {...snapshot,events}}), {
         headers: {'Content-Type': 'application/json', 'X-Cheyenne-Assets': data.latest.assets}
     }))

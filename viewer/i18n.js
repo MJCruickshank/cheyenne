@@ -1,4 +1,7 @@
 const terms = {
+  detections: ['Radar detections','Detecciones por radar'],
+  detectionNote: ['This is a past observation. Waves, fixed objects and gaps in AIS coverage can affect the result.',
+    'Es una observaci\u00f3n anterior. Las olas, los objetos fijos y las lagunas en la cobertura AIS pueden afectar al resultado.'],
   currentPositions: ['Current','Actuales'],
   hideStale: ['Hide stale positions','Ocultar posiciones desactualizadas'],
   hidden: ['hidden','ocultas'],
