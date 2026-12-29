@@ -121,3 +121,7 @@ Set `CHEYENNE_GAZ_COUNTRIES` to a list of two-letter country codes with commas b
 **Wide regions**
 
 Set `wide_traffic` to `true` to allow up to 21 aircraft searches. Reduce the area if the grid exceeds this limit.
+
+**Overlapping regions**
+
+The world map counts each craft and location once where regions overlap.
