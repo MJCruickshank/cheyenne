@@ -313,6 +313,7 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
   draw();
   return {
     cities,
+    center:() => center,
     project([x,y]) {
       return scale && [middle[0]+(x-center[0])*scale*ratio,middle[1]-(y-center[1])*scale];
     },

@@ -107,6 +107,7 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
       area = bounds;
       active?.fit(bounds);
     },
+    center:() => active?.center(),
     project:xy => active?.project(xy),
     unproject:xy => active?.unproject(xy),
     bounds:() => active?.bounds(),
@@ -303,6 +304,9 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
       return [p.x,p.y];
     },
     center() {
+      const {top,right,bottom,left} = padding();
+      const host = map.getContainer();
+      return map.unproject([(host.clientWidth+left-right)/2,(host.clientHeight+top-bottom)/2]).toArray();
     },
     unproject:xy => map.unproject(xy).toArray(),
     bounds() {

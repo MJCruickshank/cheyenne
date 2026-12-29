@@ -1,3 +1,4 @@
+import {orbits} from './orbits.js';
 import {cameraControls,fitFlight,projector} from './perspective.js';
 import {initGlobe, map, setGridVisible, updateNight} from './globe.js';
 import {S} from './state.js';
@@ -32,6 +33,19 @@ let grid = true, night = true;
 let loading = false, selectedFlag = '', hideStale = false;
 let currentTrack, focusLoop;
 let detailRegions = new Set();
+let satellites = [];
+const orbitView = orbits({
+  host,region:{center:origin},getRows:() => satellites,getMap:() => view,getObserver:() => area.center() || view?.center(),
+  node:(tag,text,cls) => h(tag,cls ? {class:cls} : null,text),
+  button:(text,fn,cls) => h('button',{onclick:fn,class:cls || ''},text),
+  close:() => $('#detail').close(),
+  popup(box) {
+    detailRegions = new Set(regions.filter(r => r.orbits?.length));
+    $('#rows').replaceChildren(box);
+    $('#detail').showModal();
+    $('#detail').scrollTop = 0;
+  }
+});
 const inspection = inspector(host,{
   start:() => view.save(),
   map(row,loop,fit) {
@@ -124,6 +138,7 @@ function show(id, ids, detailsOnly = false) {
 }
 
 function draw() {
+  orbitView.draw();
   const w = host.clientWidth, height = host.clientHeight;
   const visible = ([x,y]) => x >= 0 && x <= w && y >= 0 && y <= height;
   const place = (x,y) => ({left:x + 'px', top:y + 'px'});
@@ -249,6 +264,13 @@ function refresh() {
   const panel = $('#layers');
   panel.replaceChildren();
   counters.clear();
+  const catalog = new Map();
+  for (const region of regions) for (const row of region.orbits || []) {
+    const old = catalog.get(row.norad);
+    if (!old || old.epoch < row.epoch) catalog.set(row.norad,row);
+  }
+  satellites = [...catalog.values()].sort((a,b) => a.name.localeCompare(b.name));
+  orbitView.controls(panel,regions.some(r => Array.isArray(r.orbits)));
   if (regions.some(region => region.showSavedTraffic)) {
     panel.append(h('button',{dataset:{category:'hide-stale'},'aria-pressed':String(hideStale),
       onclick:() => {
@@ -343,6 +365,7 @@ async function load(region) {
       region.showSavedTraffic = data.region?.show_saved_traffic === true;
       region.reports = data.events.concat(data.ground || []);
       region.locations = data.locations;
+      region.orbits = Array.isArray(data.orbits) ? data.orbits : null;
       region.lastSeen = data.last_seen;
       region.sources = data.sources;
       region.snapshot = latest.snapshot;
@@ -354,6 +377,8 @@ async function load(region) {
     region.failed = true;
     region.limited = error.status === 429;
     if (region.snapshot && (error.status === 401 || error.status === 403)) {
+      Object.assign(region,{reports:[],sources:[],locations:[],lastSeen:[],orbits:null,
+        flightLayers:null,snapshot:null,generated:null,comparedAt:null,showSavedTraffic:false,airspace:null});
       if (detailRegions.has(region)) {
         $('#detail').close();
         $('#rows').replaceChildren();
@@ -488,6 +513,7 @@ async function start() {
   $('#minus').onclick = () => view.zoom(-1);
   $('#reset').onclick = () => {
     document.body.classList.remove('all-tracks','no-auto-tracks');
+    orbitView.reset();
     disabled.clear();
     for (const cat of optionalLayers) disabled.add(cat);
     craft.value = 'all';

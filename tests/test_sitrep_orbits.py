@@ -80,6 +80,10 @@ def test_local_propagation(elements, tmp_path):
     (tmp_path / 'package.json').write_text('{"type":"module"}')
     script = """
         import assert from 'node:assert/strict';
+        import {aboveHorizon,catalogNumber,orbitState,passes} from './orbits.js';
+        assert.equal(catalogNumber('A0123'),'100123');
+        assert.equal(catalogNumber('00694'),'694');
+        assert.equal(catalogNumber('Z9999'),'339999');
         const row = JSON.parse(process.argv[1]);
         const t = row.epoch * 1000;
         const state = orbitState(row);
@@ -91,6 +95,18 @@ def test_local_propagation(elements, tmp_path):
         assert.equal(hits[0].start,t);
         assert(hits[0].elevation > 89);
         assert(hits.every(x => x.elevation >= 10 && x.start <= x.peak && x.peak <= x.end));
+        const here = aboveHorizon([row],first.xy,t);
+        assert.equal(here.length,1);
+        assert(here[0].elevation > 89 && here[0].elevation <= 90);
+        assert(Math.abs(here[0].range-first.height) < 1);
+        assert(!here[0].stale);
+        const opposite = [first.xy[0]+(first.xy[0] > 0 ? -180 : 180),-first.xy[1]];
+        assert.equal(aboveHorizon([row],opposite,t).length,0);
+        const later = t+8*86400000;
+        assert(aboveHorizon([row],state(later).xy,later)[0].stale);
+        assert.equal(aboveHorizon([row],first.xy,t+31*86400000).length,0);
+        assert.equal(aboveHorizon([row],[0,92],t).length,0);
+        assert.equal(aboveHorizon([row],first.xy,t,91).length,0);
         assert.equal(state(t+31*86400000),null);
         assert.equal(passes(state,first.xy,t+30*86400000),null);
     """
@@ -135,5 +151,67 @@ def test_orbit_tracks_and_passes(site, suffix):
         menu()
         page.locator('#orbit-hide').tap()
         api.expect(overlay).to_have_count(0)
+        assert not errors
+        browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('world', [False, True])
+@pytest.mark.parametrize('suffix', ['?simple', ''])
+def test_sky_layer(site, monkeypatch, suffix, world):
+    from test_sitrep_saved_traffic_site import publish
+    from test_sitrep_world_filter_site import world_filter_site
+
+    api = pytest.importorskip('playwright.sync_api')
+    directory, url = site
+    if world:
+        directory = world_filter_site(directory, monkeypatch)
+        index = json.loads((directory / 'data/latest.json').read_bytes())
+        report = json.loads((directory / index['snapshot']).read_bytes())
+        now = index['generated']
+    else:
+        now, report = saved_site(directory)
+    node = ' 18.7328' if world and suffix else '280.5839'
+    line = SECOND.replace('170.0000', node)
+    if node == '280.5839':
+        line = line.replace('320.0000', '348.5377')
+    row = orbits._read(dict(name='Test satellite', l1=FIRST, l2=checksum(line)))
+    rocket = dict(row, name='Synthetic R/B', norad='A0123', catalog='visual', fetched=1775822400)
+    report['orbits'] = [dict(row, catalog='resource', fetched=1775822400), rocket]
+    publish(directory, report, now)
+    errors = []
+    with api.sync_playwright() as pw:
+        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+        if world:
+            page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+            page.set_default_timeout(10000)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(url + suffix)
+            page.wait_for_selector('#flat' if suffix else '#globe canvas')
+            if not suffix:
+                page.locator('#flat').wait_for(state='detached')
+        else:
+            page = compact_page(browser, directory, url, suffix, errors, (now, report))
+            page.locator('#layers').tap()
+        page.evaluate('Date.now = () => 1775822400000')
+        layer = page.locator('#visible-satellites')
+        layer.tap()
+        api.expect(layer).to_have_attribute('aria-pressed', 'true')
+        api.expect(page.locator('#sky-list')).to_contain_text('/ 1')
+        api.expect(page.locator('.sky-pin')).to_have_count(1)
+        api.expect(page.locator('#sky-count')).to_have_text('1 above / 1 on map')
+        page.locator('#sky-list').tap()
+        api.expect(page.locator('#orbit-panel summary')).to_have_text('Rocket bodies / 1')
+        api.expect(page.locator('#orbit-panel details')).to_contain_text('100123')
+        api.expect(page.locator('#orbit-panel .sky-source')).to_contain_text('CelesTrak GP')
+        api.expect(page.locator('#orbit-horizon')).to_have_attribute('aria-pressed', 'true')
+        hit = page.locator('#orbit-panel button').filter(has_text='Test satellite')
+        api.expect(hit).to_contain_text('km')
+        hit.tap()
+        api.expect(page.locator('#orbit-select')).to_have_value('99999')
+        page.locator('#orbit-track').tap()
+        api.expect(page.locator('#orbit-layer rect')).to_have_count(1)
+        page.locator('#reset' if world else '#fit').tap()
+        api.expect(page.locator('#orbit-layer, #sky-layer')).to_have_count(0)
         assert not errors
         browser.close()

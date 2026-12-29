@@ -492,6 +492,7 @@ function sidebar() {
   const sel = $('category');
   sel.replaceChildren(new Option(t('allLayers'),''));
   $('layer-list').replaceChildren();
+  orbitView?.controls($('layer-list'),Array.isArray(snapshot.orbits));
   if (region.show_saved_traffic && region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
     $('layer-list').append(staleSwitch('hide-stale'));
   }
@@ -574,6 +575,7 @@ function sidebar() {
 }
 function reset() {
   marks?.close();
+  orbitView?.reset();
   hideStale = false;
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
@@ -1125,6 +1127,12 @@ async function startMap() {
     map = await mod.makeMap(region,showMark,fail,(locate,visible) => updateCounts(locate,visible),air.details);
     air.update(snapshot,offline);
     marks = mapTools({host:$('map'),workspace:$('workspace'),region,button,node,popup,getMap:() => map});
+    orbitView = orbits({host:$('map'),region,node,button,popup,getMap:() => map,
+      getRows:() => snapshot.orbits || [],getObserver:() => map.center(),
+      close:() => {
+        $('panel').close();
+        if (!$('legend').hidden) $('layers').click();
+      }});
     $('board').disabled = false;
     $('area').hidden = !region.view_bbox;
     restoreView();
