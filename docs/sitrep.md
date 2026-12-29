@@ -152,6 +152,10 @@ Copy a profile from `regions/` to a private directory. The examples have no news
 
 Use `tools/prepare_world.py --borders` with the Natural Earth country and boundary files in the land file directory.
 
+**World images**
+
+Install Pillow and use `--satellite` with `tools/prepare_world.py` to add NASA Blue Marble.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.

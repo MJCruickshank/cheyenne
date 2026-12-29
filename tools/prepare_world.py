@@ -118,6 +118,12 @@ def build(output, land, borders=False, satellite=False, infrared=False):
     if folder.is_symlink() or (folder / 'index.html').exists():
         raise ValueError('Use a separate directory for the world assets.')
     page = render(entries)
+    if satellite:
+        import common
+        from tools.world_imagery import blue_marble
+        for name, data in blue_marble(Path(common.CACHE) / 'sitrep/earth'):
+            install(folder / name, data)
+        page = page.replace('id="map"', 'id="map" data-satellite')
     if borders:
         from tools.world_borders import political_map
         install(folder / 'borders.geojson', encode(political_map(land.parent)).encode('ascii'))
