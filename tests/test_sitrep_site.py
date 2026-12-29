@@ -59,6 +59,15 @@ def test_release(tmp_path, aliases):
     db.close()
 
 
+def test_separate_cache(tmp_path):
+    from sitrep.publish import check_output
+    cache = tmp_path / 'cache'
+    for path in (cache, cache / 'site', tmp_path):
+        with pytest.raises(ValueError, match='cache'):
+            check_output(path)
+    check_output(tmp_path / 'site')
+
+
 def test_local_land(tmp_path):
     from sitrep.publish import assets
     region = load_region("jamaica")

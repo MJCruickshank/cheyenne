@@ -64,6 +64,9 @@ def main():
             collect(db, region, selected)
         elif args.collect or (args.output and not args.offline):
             collect(db, region, pairs)
+            if region.get('airspace'):
+                from sitrep.airspace import refresh_airspace
+                refresh_airspace(region)
         if args.review:
             review(db, *args.review, title=args.title)
         if args.list:

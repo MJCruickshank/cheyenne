@@ -123,6 +123,19 @@ def _aircraft_details(a, source):
     return fields
 
 
+def position_quality(positions, excluded, region, stamp):
+    assessed = low = 0
+    for key, row in positions.items():
+        if key in excluded or row["ground"] or not in_region(region, row["lon"], row["lat"]):
+            continue
+        accuracy, integrity = row.get("nacp"), row.get("nic")
+        if not (type(accuracy) is int and type(integrity) is int and 0 <= accuracy <= 11 and 0 <= integrity <= 11):
+            continue
+        assessed += 1
+        low += int(accuracy < 7 or integrity < 6)
+    return dict(time=int(stamp), assessed=assessed, low=low)
+
+
 class AircraftSample(list):
     def __init__(self, rows, stamp, end, seen, excluded):
         super().__init__(rows)
@@ -202,6 +215,8 @@ def _aviation(source, region, fetch, now):
             if key not in excluded and (not a["ground"] or region.get("include_ground"))
             and in_region(region, a["lon"], a["lat"])]
     sample = AircraftSample(rows, min(times), max(times), seen, excluded)
+    if primary and region.get("airspace"):
+        sample.quality = position_quality(positions, excluded, region, max(times))
     if area:
         sample.area = area
         sample.selected = sorted(selected - excluded)

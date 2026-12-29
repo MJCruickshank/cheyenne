@@ -130,6 +130,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if region.get('airspace'):
+        from .airspace import read_airspace
+        data['airspace'] = read_airspace(region, now)
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
     files = assets(region, land=land)

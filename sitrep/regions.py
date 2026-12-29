@@ -175,6 +175,11 @@ def load_region(name, boundary=None):
                 'compact_controls', 'orbits'):
         if type(region.get(key, False)) is not bool:
             raise ValueError('Set %s to true or false.' % key)
+    if region.get('airspace', False) is not False:
+        from .airspace import settings
+        settings(region)
+        if not region['airspace']:
+            raise ValueError('Use true or select the airspace sources.')
     if region.get('rotate_comparisons') and not region.get('compare_aircraft'):
         raise ValueError('Enable aircraft comparison before you select one area per check.')
     if region.get('aircraft_source', 'adsblol') not in ('adsblol', 'adsbfi'):

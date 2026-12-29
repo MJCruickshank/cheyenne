@@ -1,6 +1,7 @@
 import {positions,trafficLayer} from './traffic.js';
 import {makeSimpleMap,mapCities,mapNames} from './simple-map.js';
 import {trackFrame} from './inspect.js';
+import {noticeBounds,noticeFeatures,noticeLayers} from './airspace-map.js';
 
 const asset = name => new URL(name, import.meta.url).href;
 
@@ -50,12 +51,15 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
   const background = geography(base);
   const layers = new Map(background.details.map(style => [style.kind,true]));
   if (base.countries?.length) layers.set('country',true);
+  let active, last, timer, simple = false, tracking, area, notices;
   function fallback() {
     if (simple) return;
     simple = true;
     clearTimeout(timer);
     active?.remove();
     try {
+      active = makeSimpleMap(region,open,base,onView,background,openAirspace);
+      if (notices) active.setAirspace(notices);
       if (area) active.fit(area);
       if (last) active.set(...last);
       if (tracking) active.track(...tracking);
@@ -66,6 +70,7 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
   if (new URLSearchParams(location.search).has('simple')) fallback();
   else {
     try {
+      active = await makeGlMap(region,open,base,fallback,() => clearTimeout(timer),onView,background,openAirspace);
       timer = setTimeout(fallback,8000);
     } catch {
       fallback();
@@ -74,6 +79,17 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
   return {
     cities:base.features.filter(f => f.geometry.type === 'Point'),
     layers,
+    setAirspace(rows,selectedId) {
+      notices = noticeFeatures(rows,selectedId);
+      active?.setAirspace(notices);
+    },
+    focusAirspace(notice) {
+      const bounds = noticeBounds(notice);
+      if (!bounds || !active) return false;
+      area = bounds;
+      active.fit(bounds);
+      return true;
+    },
     showLayer(kind,on) {
       layers.set(kind,on);
       active?.showLayer(kind,on);
@@ -121,12 +137,14 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   const geo = data => ({type:'geojson', data});
   const empty = {type:'FeatureCollection', features:[]};
   const source = land.features.length ? land : region.boundary;
+  const airspace = noticeLayers();
   const style = {
     version:8,
     sources:{
       grid:geo({type:'MultiLineString',coordinates:grid}),
       shore:{...geo(source), attribution:land.features.length ? 'Natural Earth' : 'Region boundary'},
       inland:geo({type:'FeatureCollection',features:inland.features}),
+      airspace:geo(empty),
       dots:geo(empty)
     },
     layers:[
@@ -136,6 +154,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
       {id:'land', type:'fill', source:'shore', paint:{'fill-color':'#24424d'}},
       {id:'coast', type:'line', source:'shore', paint:{'line-color':'#60908f','line-width':1}},
       ...inland.layers,
+      ...airspace,
       {id:'glow', type:'circle', source:'dots', paint:{'circle-color':['get','color'],'circle-radius':11,'circle-opacity':0.19}},
       {id:'point', type:'circle', source:'dots', paint:{'circle-color':['get','color'],'circle-radius':4.5,'circle-stroke-width':1,'circle-stroke-color':'#101924'}}
     ]
@@ -144,6 +163,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     attributionControl:false,pixelRatio:Math.min(devicePixelRatio,2),dragRotate:true,touchPitch:true,maxPitch:60});
   map.addControl(new gl.AttributionControl({compact:false}), 'bottom-right');
   map.addControl(new gl.NavigationControl({showCompass:false}), 'top-right');
+  let current = empty, notices = empty;
   const hidden = new Set();
   const drawTraffic = trafficLayer(map.getContainer(),open,onView,mapNames(map.getContainer(),base,hidden));
   function draw() {
@@ -234,6 +254,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     if (track) fitTrack();
     else fit();
     map.getSource('dots').setData(current);
+    if (notices.features.length) map.getSource('airspace').setData(notices);
     draw();
     names();
   });
@@ -244,12 +265,23 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     const rows = current.features.filter(f => f.geometry.coordinates.join() === top.geometry.coordinates.join());
     open(top.properties.id, rows.map(f => f.properties.id));
   });
+  map.on('click', e => {
+    if (!loaded || track || !notices.features.length || map.queryRenderedFeatures(e.point,{layers:['point']}).length) return;
+    const {x,y} = e.point;
+    const hits = map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]],{layers:airspace.map(layer => layer.id)});
+    const hit = hits.find(row => row.properties.selected) || hits[0];
+    if (hit && notices.features.some(row => row.properties.id === hit.properties.id)) openAirspace?.(hit.properties.id);
+  });
   map.on('mouseenter','point', () => {map.getCanvas().style.cursor='pointer';});
   map.on('mouseleave','point', () => {map.getCanvas().style.cursor='';});
   map.on('webglcontextlost', onFailure);
   map.on('error', () => {if (!loaded) onFailure();});
   return {
     showLayer,
+    setAirspace(data) {
+      notices = data;
+      if (loaded) map.getSource('airspace').setData(data);
+    },
     fit(area) {
       map.stop();
       bounds = area;
