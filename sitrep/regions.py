@@ -136,6 +136,13 @@ def map_area(region):
     return bounds
 
 
+def history_count(region):
+    count = region.get('satellite_history', 1)
+    if type(count) is not int or not 1 <= count <= 7:
+        raise ValueError('Select 1 to 7 satellite images.')
+    return count - 1
+
+
 def load_region(name, boundary=None):
     path = Path(name) if str(name).endswith('.json') else ROOT / 'regions' / (identifier(name) + '.json')
     region = json.loads(path.read_text(encoding='utf-8'))
@@ -175,6 +182,7 @@ def load_region(name, boundary=None):
                 'compact_controls', 'orbits'):
         if type(region.get(key, False)) is not bool:
             raise ValueError('Set %s to true or false.' % key)
+    history_count(region)
     if region.get('airspace', False) is not False:
         from .airspace import settings
         settings(region)

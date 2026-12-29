@@ -141,7 +141,7 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
     files = assets(region, land=land)
-    products = add_products(files, products_dir, data['region']['bbox'], output)
+    products = add_products(files, products_dir, data['region']['bbox'], output, region=region)
     if products:
         data['products'] = products
     mark_references(data, files['land.geojson'], region.get('aliases', {}))

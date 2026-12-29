@@ -15,7 +15,7 @@ if __name__ == '__main__':
 
 import common
 from sitrep.collector import SecureRedirect, write_file
-from sitrep.regions import identifier, load_region, map_area
+from sitrep.regions import history_count, identifier, load_region, map_area
 
 SERVICE = 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi'
 LAYER = 'VIIRS_NOAA20_CorrectedReflectance_TrueColor'
@@ -53,7 +53,10 @@ def request_image(area, day):
 
 
 def cached(region):
-    path = cache_path(region)
+    return _cached(region, cache_path(region))
+
+
+def _cached(region, path):
     if path.is_symlink() or path.parent.is_symlink():
         raise ValueError('Remove the link from the satellite cache.')
     if not path.is_file():
@@ -73,6 +76,60 @@ def cached(region):
     if meta.get('area') != area or meta.get('layer') != LAYER:
         return None
     return dict(area, date=day.isoformat(), source='NASA GIBS / NOAA-20 VIIRS'), data
+
+
+def _history_paths(folder):
+    if folder.is_symlink() or folder.parent.is_symlink() or not folder.is_dir():
+        return
+    for path in sorted(folder.glob('????-??-??.bin'), reverse=True):
+        try:
+            day = date.fromisoformat(path.stem)
+        except ValueError:
+            continue
+        if day.isoformat() == path.stem and not path.is_symlink() and path.is_file():
+            yield path
+
+
+def previous_images(region, current):
+    count = history_count(region)
+    if not count:
+        return
+    for path in _history_paths(cache_path(region).with_suffix('')):
+        if path.stem >= current:
+            continue
+        try:
+            saved = _cached(region, path)
+        except (ValueError, OSError, RecursionError):
+            continue
+        if saved and saved[0]['date'] == path.stem:
+            yield saved
+            count -= 1
+            if count == 0:
+                return
+
+
+def _store(path, area, day, data):
+    meta = dict(date=day, area=area, layer=LAYER, digest=hashlib.sha256(data).hexdigest())
+    write_file(path, json.dumps(meta).encode('ascii') + b'\n' + data)
+
+
+def _replace(region, area, day, data, saved):
+    path = cache_path(region)
+    count = history_count(region)
+    folder = path.with_suffix('')
+    if count and saved:
+        previous = saved[0]['date']
+        dest = folder / (previous + '.bin')
+        if folder.is_symlink() or dest.is_symlink():
+            raise ValueError('Remove the link from the satellite history.')
+        _store(dest, area, previous, saved[1])
+    _store(path, area, day, data)
+    if 'satellite_history' in region:
+        for older in _history_paths(folder):
+            if count and older.stem != day:
+                count -= 1
+            else:
+                older.unlink(missing_ok=True)
 
 
 def prepare(region, day=None, offline=False):
@@ -103,8 +160,7 @@ def prepare(region, day=None, offline=False):
     data = output.getvalue()
     if len(data) > LIMIT:
         raise ValueError('The satellite image is too large.')
-    meta = dict(date=day, area=area, layer=LAYER, digest=hashlib.sha256(data).hexdigest())
-    write_file(cache_path(region), json.dumps(meta).encode('ascii') + b'\n' + data)
+    _replace(region, area, day, data, saved)
     return cached(region)[0]
 
 

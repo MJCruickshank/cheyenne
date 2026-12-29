@@ -132,9 +132,12 @@ def test_share_card_in_both_looks(browser, board):
     page.wait_for_selector("#boot", state="detached", timeout=30000)
     page.click("#btn-card")
     page.wait_for_selector(".c-status.done", timeout=90000)
+    preview = page.locator(".c-preview img")
+    previous = preview.get_attribute("src")
+    assert previous
     page.click(".c-side button:has-text('LIGHT PAPER')")
-    page.wait_for_selector(".c-status.done", timeout=90000)
-    assert "PNG" in page.inner_text(".c-status")
+    sync_api.expect(preview).not_to_have_attribute("src", previous, timeout=90000)
+    sync_api.expect(page.locator(".c-status.done")).to_contain_text("PNG", timeout=90000)
     page.click("#modal button:text-is('ADD TO INVESTIGATION')")       # the card becomes a trace, and the dialog closes
     page.wait_for_selector("#modal", state="hidden")
     page.click("#btn-inv")
