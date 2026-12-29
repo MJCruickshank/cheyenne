@@ -164,6 +164,10 @@ Use `--infrared` to add recent GOES and Himawari images where available. After t
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.
 
+**Scheduled updates**
+
+Run `python3 tools/collect_regions.py PROFILE ...` from one timer per state directory. Use `--activity FILE` to pause after two minutes without a file update.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
