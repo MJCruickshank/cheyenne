@@ -1,0 +1,11 @@
+# Regional maps
+
+**Regional map**
+
+Copy `regions/jamaica.json` to `private/region.json`. Keep the Natural Earth files `ne_10m_land.zip` and `ne_10m_populated_places_simple.zip` in `.cache/sitrep/`.
+Add country, border, lake and river files from the same 1:10 million data set for more detail.
+
+```sh
+python3 -m pip install 'pyshp>=2.3,<3' 'shapely>=2,<3'
+python3 tools/prepare_map.py --region private/region.json
+```
