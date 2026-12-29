@@ -1,0 +1,10 @@
+{
+  "id": "jamaica",
+  "name": "Jamaica",
+  "country": "JM",
+  "timezone": "America/Jamaica",
+  "languages": ["en"],
+  "bbox": [-78.9, 17.3, -75.9, 18.9],
+  "layers": ["news", "internet", "advisory", "aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}
