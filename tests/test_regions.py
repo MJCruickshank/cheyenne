@@ -42,6 +42,7 @@ def test_regions(tmp_path):
     {'aviation_bbox': [0, 0, 8, 92]},
     {'aviation_bbox': [1, True, 2, 4]},
     {'aircraft_source': 'other'},
+    {'bgp': 'false'},
     {'compare_aircraft': 1},
 ])
 def test_source_settings(tmp_path, bad):

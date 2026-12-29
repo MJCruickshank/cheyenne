@@ -13,3 +13,7 @@ python3 tools/prepare_map.py --region private/region.json
 **Regional sources**
 
 Select the sources in the region profile. Add optional RSS or Atom links to `feeds`.
+
+**BGP**
+
+Set `bgp` to `true` in the profile with the `internet` layer. RIPEstat counts can show route changes without an outage.
