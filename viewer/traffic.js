@@ -7,7 +7,10 @@ const rotor = 'M12 2Q16 3 16 9L21 4L22 6L17 11L22 16L20 18L15 13L13.5 16L13 20H1
 const ship = 'M10 2H14V5H19V11L23 13L19 21H5L1 13L5 11V5H10ZM8 10L12 8L16 10V7H8Z';
 const hull = 'M12 1Q18 7 18 12V21L15 23H9L6 21V12Q6 7 12 1ZM9 12V18H15V12Z';
 const colors = {military:'#ffaf79',civilian:'#a6e2fc',unknown:'#cad3dc'};
+export const locationColors = {lastSeen:'#ff987b',ground:'#abc9d1',bases:'#e3b2ff',airports:'#a9ccff',ports:'#8af3d9',navaids:'#ffdc85',sites:'#f1d8a4',detections:'#bfe8a6'};
+export const optionalLayers = ['airports','navaids','ports','ground','detections'];
 const symbols = {
+  detections:'M2 3H9V6H5V9H2ZM15 3H22V9H19V6H15ZM2 15H5V18H9V21H2ZM19 15H22V21H15V18H19ZM7 12L12 7L17 12L12 17Z',
   lastSeen:'M12 23C10 20 3 14 3 10A9 9 0 1 1 21 10C21 14 14 20 12 23ZM12 4A6 6 0 1 0 12 16A6 6 0 1 0 12 4ZM11 6H13V9L16 11L15 13L11 10Z',
   bases:'M3 3H21V12Q21 18 12 23Q3 18 3 12ZM12 5L10 9L5 10L9 13L8 18L12 15L16 18L15 13L19 10L14 9Z',
   airports:'M6 1H18V23H6ZM11 3V7H13V3ZM11 10V14H13V10ZM11 17V21H13V17Z',

@@ -105,3 +105,7 @@ The board resumes updates when the browser restores the graphics context.
 **Map symbols**
 
 Select **In view** to inspect individual points in groups. A square outline marks groups that include military craft.
+
+**Radar**
+
+Use `--detections FILE` with a Cheyenne GeoJSON file. The radar layer compares ship reports at image time.

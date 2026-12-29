@@ -139,6 +139,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if detections is not None:
+        from .detections import load_detections
+        data['detections'] = load_detections(detections, data['region']['bbox'], output)
     if trends_dir is not None:
         data['trends'] = load_trends(trends_dir, output)
     if region.get('orbits') is True:
