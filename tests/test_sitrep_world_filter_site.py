@@ -210,3 +210,41 @@ def test_world_access_change(site, monkeypatch):
             api.expect(air).to_have_text('2')
             api.expect(alerts).to_have_text('2')
         browser.close()
+
+
+@pytest.mark.browser
+def test_overlapping_regions(site, monkeypatch):
+    from tools import prepare_world
+
+    api = pytest.importorskip('playwright.sync_api')
+    directory, url = site
+    region = world_filter_site(directory, monkeypatch)
+    latest = json.loads((region / 'data/latest.json').read_bytes())
+    data = json.loads((region / latest['snapshot']).read_bytes())
+    airport = dict(id='site-xx-port', category='airports', metric='location', source='Airport list',
+                   title='Airport', geometry=dict(type='Point', coordinates=[-80.1, 21]))
+    data['locations'] = [airport]
+    first = next(r for r in data['events'] if r['title'] == 'First report')
+    feed = next(s for s in data['sources'] if s['id'] == first['source'])
+    previous = dict(first, id='other-flight', source='other', time=first['time'] - 10,
+                    classification='military', title='Old report')
+    second = dict(version=1, sources=[dict(feed, id='other')], events=[previous],
+                  locations=[dict(airport, id='site-yy-port'), dict(airport, id='site-yy-field', title='Field')])
+    entries = prepare_world.reports(directory)
+    entries.append(('Other area', 'other', 'YY', -78.3, 21))
+    (directory / 'index.html').write_text(prepare_world.render(entries))
+    with api.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        page.route('**/xx/data/snapshots/*', lambda route: route.fulfill(json=data))
+        page.route('**/other/data/latest.json', lambda route: route.fulfill(json=latest))
+        page.route('**/other/data/snapshots/*', lambda route: route.fulfill(json=second))
+        page.goto(url + '?simple')
+        airports = page.locator('#layers [data-category=airports]')
+        airports.tap()
+        api.expect(airports.locator('b')).to_have_text('2')
+        air = page.locator('#layers [data-category=aviation] b')
+        api.expect(air).to_have_text('2')
+        page.locator('#craft').select_option('military')
+        api.expect(air).to_have_text('0')
+        browser.close()

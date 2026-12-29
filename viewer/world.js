@@ -184,6 +184,17 @@ function active(source, now) {
   return source?.success && !source.error && now <= source.success + (source.max_age || source.interval*2 + 120);
 }
 
+function reportKey(row) {
+  if (row.metric === 'location') {
+    return JSON.stringify([row.category,row.source,row.title,row.geometry.coordinates]);
+  }
+  if (row.metric === 'transport') {
+    const id = (row.identity || '').toUpperCase();
+    if (row.category === 'maritime' ? /^MMSI \d{9}$/.test(id) : /^ICAO [0-9A-F]{6}$/.test(id)) return id;
+  }
+  return row.id;
+}
+
 function refresh() {
   const now = Math.floor(Date.now()/1000);
   const items = new Map();
@@ -194,7 +205,7 @@ function refresh() {
     const byId = new Map(region.sources.map(s => [s.id,s]));
     for (const row of region.locations || []) {
       layers.set(row.category,tr(row.category,'en'));
-      items.set(row.id,{...row,region});
+      items.set(reportKey(row),{...row,region});
     }
     if (region.limited) limited.add(region.code);
     for (const source of region.sources) {
@@ -219,9 +230,10 @@ function refresh() {
         }
       }
       if (!layers.has(row.category)) layers.set(row.category,tr(row.category,'en'));
-      const old = items.get(row.id);
+      const key = reportKey(row);
+      const old = items.get(key);
       if (!old || (old.stale && !row.stale) || (!!old.stale === !!row.stale && old.time < row.time)) {
-        items.set(row.id,{...row,region,provider});
+        items.set(key,{...row,region,provider});
       }
     }
   }
