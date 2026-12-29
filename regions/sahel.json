@@ -1,0 +1,13 @@
+{
+  "id": "sahel",
+  "name": "Central Sahel",
+  "country": "XS",
+  "timezone": "Africa/Ouagadougou",
+  "languages": ["en", "es"],
+  "bbox": [-11, 10, 16, 21.3],
+  "view_bbox": [-10.5, 10.5, 15.6, 20.8],
+  "center": [1.5, 14.5],
+  "wide_traffic": true,
+  "layers": ["aviation", "hazards", "imagery"],
+  "feeds": []
+}

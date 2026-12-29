@@ -1,0 +1,12 @@
+{
+  "id": "greatlakes",
+  "name": "Eastern DRC and African Great Lakes",
+  "country": "CD",
+  "timezone": "Africa/Lubumbashi",
+  "languages": ["en", "es"],
+  "bbox": [25.1, -9, 36.4, 2.4],
+  "view_bbox": [25.5, -8.9, 36, 2.2],
+  "center": [29.5, -2],
+  "layers": ["aviation", "hazards", "imagery"],
+  "feeds": []
+}

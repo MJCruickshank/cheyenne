@@ -6,6 +6,7 @@ from sitrep.rotation import searches
 
 @pytest.mark.parametrize('name', [
     'area51', 'baltics', 'caracas', 'caribbean', 'cuba', 'curacao', 'erbil',
+    'greatlakes', 'gulf', 'israel', 'myanmar', 'redsea', 'sahel', 'sudan', 'taiwan', 'ukraine'
 ])
 def test_demo_region(name):
     profile = load_region(name)
