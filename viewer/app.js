@@ -1,0 +1,1005 @@
+import {anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,trafficType,turnText,unclassified} from './traffic.js';
+import {tr} from './i18n.js';
+import {inspector} from './inspect.js';
+import {nearbyPanel} from './nearby.js';
+import {retireUnusedWorker, saveBriefing, clearBriefing, hasBriefing, readBriefing} from './offline.js';
+
+const $ = id => document.getElementById(id);
+const colors = {...locationColors,news:'#70cafa', power:'#ffcf69', internet:'#69dfcb', hazards:'#ff8a64',
+  advisory:'#d5b3ff', imagery:'#a4c4fa', aviation:'#a6e2fc', maritime:'#45dbca'};
+const root = new URL('./', location.href);
+const key = 'sitrep:' + root.pathname;
+function get(name) {
+  try {return localStorage.getItem(key + name);} catch {return null;}
+}
+function put(name,value) {
+  try {localStorage.setItem(key + name, value);} catch {}
+}
+let lang = get('lang') || (navigator.language.startsWith('es') ? 'es' : 'en');
+const t = name => tr(name,lang);
+const since = Number(get('visited'));
+let latest, snapshot, region, sources, map, active, picked = '', offline = false, busy = false;
+let trafficFilter = '', trafficDeadline = Infinity;
+let wasExpanded = false, currentEvents = [];
+let listData, listScroll = 0;
+let locations = [], extraLayers = [];
+const defaultLayers = () => new Set([...region.layers,...extraLayers.filter(cat => !optionalLayers.includes(cat))]);
+const inspection = inspector($('workspace'),{
+  start() {
+    wasExpanded = $('events').hidden;
+    $('legend').hidden = true;
+    $('layers').setAttribute('aria-expanded','false');
+    expand(true);
+  },
+  map(row,loop,fit) {
+    map.track(row,loop,fit);
+    if (fit) map.resize();
+  },
+  end() {
+    expand(wasExpanded);
+    map.track(null);
+    render();
+  },
+  details:row => showEvent(row.id),
+  nearby:showArea
+});
+let updateCounts = () => {};
+let onlyNew = false, period = 'day', textOnly = false, mapPending = false, authDenied = false;
+const node = (tag, text, cls) => {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (cls) item.className = cls;
+  return item;
+};
+function button(label, fn, cls) {
+  const b = node('button',label,cls);
+  b.onclick = fn;
+  return b;
+}
+function link(label, url) {
+  const a = node('a',label);
+  a.href = url;
+  a.rel = 'noopener noreferrer';
+  a.target = '_blank';
+  return a;
+}
+const formats = new Map();
+function local(stamp, opts) {
+  const id = JSON.stringify([lang,region.timezone,opts]);
+  if (!formats.has(id)) formats.set(id,new Intl.DateTimeFormat(lang,{...opts,timeZone:region.timezone}));
+  return formats.get(id).format(stamp * 1000);
+}
+function stamp(value, dateOnly = false) {
+  if (!value) return t('none');
+  return local(value,{month:'short',day:'numeric',...dateOnly ? {} : {hour:'2-digit',minute:'2-digit',hourCycle:'h23'}});
+}
+const now = () => Math.floor(Date.now()/1000);
+const warning = text => {
+  $('alert').hidden = !text;
+  $('alert').textContent = text;
+};
+function popup(...elements) {
+  $('detail').replaceChildren(...elements);
+  $('panel').showModal();
+  $('panel').scrollTop = 0;
+}
+function showArea(row) {
+  popup(node('h2',row.vessel_name || row.flight || row.title),nearbyPanel(row,currentEvents,snapshot.sources,
+    other => selectReport(other.id),map?.cities));
+}
+function selectReport(id) {
+  const row = currentEvents.find(r => r.id === id);
+  if (!row) return;
+  if (map && !textOnly && row.track?.length >= 2 && inspection.current?.id !== id) {
+    $('panel').close();
+    inspection.start(row);
+  } else showEvent(id);
+}
+function tag(row) {
+  const el = node('div', undefined,'tag');
+  el.style.setProperty('--color',colors[row.category]);
+  el.append(node('i'), t(row.category), node('span', row.metric === 'location' ? t('reference') :
+    stamp(row.time,row.time_precision === 'day'),'time'));
+  if (row.missing_feed) el.insertBefore(node('b','! ' + t('difference'),'anomaly-tag'),el.lastChild);
+  if (unclassified(row)) el.insertBefore(node('b','? ' + t('unknown'),'unknown-tag'),el.lastChild);
+  if (circling(row)) el.insertBefore(node('b','\u21bb ' + t('circling'),'turn-tag'),el.lastChild);
+  return el;
+}
+function showMark(id,group) {
+  if (group.length < 2) return selectReport(id);
+  const selected = new Set(group);
+  const rows = currentEvents.filter(r => selected.has(r.id))
+    .sort((a,b) => flagOrder(b) - flagOrder(a));
+  const items = rows.map(row => {
+    const item = button('',() => selectReport(row.id),'row');
+    const ship = row.category === 'maritime';
+    const info = [ship ? row.role : row.description || row.model,ship && registration(row),flightData(row),
+      row.classification && t(row.classification),currentFeeds(row) || sources.get(row.source)?.name || row.source].filter(Boolean);
+    item.append(tag(row),node('strong',row.title),node('small',info.join(' / ')));
+    if (row.missing_feed) item.append(node('p',anomalyText(row),'anomaly-note'));
+    if (row.last_seen) item.append(node('p',lastText(row),'track-last'));
+    if (circling(row)) item.append(node('p',turnText(row),'circling-note'));
+    return item;
+  });
+  const first = rows.find(row => row.id === id);
+  const title = node('h2',t('nearby') + ' (' + items.length + ')');
+  if (first && ['transport','location'].includes(first.metric)) items.unshift(button(t('closer'),() => {
+    $('panel').close();
+    map.focus(first.geometry.coordinates);
+  }));
+  popup(title,...items);
+}
+function showEvent(id) {
+  const row = currentEvents.find(r => r.id === id);
+  if (!row) return;
+  if (row.metric === 'location') {
+    const items = [tag(row),node('h2',row.title),node('p',row.source),
+      node('p',row.geometry.coordinates.slice().reverse().join(', '))];
+    if (row.category === 'navaids') items.push(node('p',t('radioNote'),'mini'));
+    if (map && !textOnly) items.push(button(t('nearArea'),() => showArea(row)),button(t('show'),() => {
+      $('panel').close();
+      inspection.close();
+      active.add(row.category);
+      picked = trafficFilter = $('query').value = '';
+      onlyNew = false;
+      sidebar();
+      render();
+      map.focus(row.geometry.coordinates);
+    }));
+    return popup(...items);
+  }
+  const source = sources.get(row.source);
+  const items = [tag(row),node('h2',row.title),node('p',t(row.status) + ' / ' + source.name)];
+  const detail = node('section');
+  if (row.category === 'news') {
+    detail.append(node('p',t('publisher') + ' / ' + new URL(row.url).hostname),
+      node('p',t('listedBy') + ' / ' + source.name));
+  }
+  const facts = [row.location,t(row.precision)];
+  if (row.precision === 'mention') detail.append(node('p',t('mentioned')));
+  if (row.geometry && row.precision === 'point') facts.push(row.geometry.coordinates.slice().reverse().join(', '));
+  detail.append(node('p',facts.filter(Boolean).join(' / ')));
+  if (row.metric === 'transport') {
+    if (row.last_seen) detail.append(node('p',lastText(row),'track-last'),node('p',t('lostNote'),'mini'));
+    if (unclassified(row)) detail.append(node('p','? ' + t('unclassified') + ' / ' + t('unknownNote'),'unknown-note'));
+    if (!textOnly && !row.track) detail.append(node('p',t('noTrack'),'mini'));
+    if (!textOnly) detail.append(button(t('nearArea'),() => showArea(row)));
+    const field = (label,value) => detail.append(node('p',t(label) + ' / ' +
+      (value && value !== 'unknown' ? value : t('unknown'))));
+    if (row.missing_feed) {
+      detail.append(node('p',anomalyText(row),'anomaly-note'),node('p',t('coverage'),'mini'));
+      if (snapshot.air_check?.compared && snapshot.air_check.compared === row.compared_at) {
+        detail.append(node('p',checkArea(snapshot.air_check),'mini'));
+      }
+    }
+    if (currentFeeds(row)) field(row.last_seen ? 'seenBy':'feeds',currentFeeds(row));
+    if (circling(row)) detail.append(node('p',turnText(row),'circling-note'));
+    field('classification',t(row.classification));
+    if (flightData(row)) detail.append(node('p',flightData(row)));
+    if (Number.isFinite(row.vertical_fpm)) field('rate',row.vertical_fpm + ' ft/min');
+    if (row.position_source) field('method',row.position_source);
+    if (Number.isFinite(row.heading)) field('track',row.heading + '\u00b0');
+    if (row.basis) detail.append(node('p',row.basis,'mini'));
+    if (row.category === 'maritime') {
+      if (row.vessel_name) field('vessel',row.vessel_name);
+      field('identity',row.identity);
+      field('type',row.role);
+      field(row.flag && row.flag !== 'unknown' ? 'reportedFlag' : 'flag',registration(row));
+    } else {
+      field('role',row.role);
+      field('registration',row.registration);
+    }
+    field('operator',row.operator);
+    if (row.receiver && row.receiver !== 'unknown') field('receiver',row.receiver);
+    if (overdue(source)) detail.append(node('p',t('stale')));
+  }
+  const routing = row.source === 'ripestat' && row.metric?.startsWith('bgp_');
+  if (routing) detail.append(node('p',t('bgpNote')),node('p',t('bgpRule'),'mini'));
+  else if (row.value != null) detail.append(node('h2', row.value + ' ' + (row.unit || '')));
+  if (row.metric === 'reachability_change') detail.append(node('p',t('change')));
+  if (row.metric === 'fire_power') detail.append(node('p',t('heatNote')));
+  detail.append(node('p', [t(row.time_precision === 'day' ? 'date':'when'), stamp(row.time,row.time_precision === 'day'),region.timezone].join(' / ')),
+    node('p',t('acquired') + ' / ' + stamp(row.acquired)));
+  if (row.changed !== row.acquired) detail.append(node('p',t('revised') + ' / ' + stamp(row.changed)));
+  if (row.metric && !routing && ['internet','power'].includes(row.category)) {
+    const history = snapshot.events.filter(r => r.metric === row.metric && r.location === row.location && r.source === row.source);
+    if (history.length > 1) {
+      detail.append(node('b',t('chart')));
+      for (const r of history.slice(0,7)) detail.append(node('p',stamp(r.time,r.time_precision === 'day') + ' / ' + r.value + ' ' + r.unit,'mini'));
+    }
+  }
+  if (row.image && !offline) {
+    const img = node('img');
+    img.src = row.image;
+    img.alt = row.title;
+    detail.append(img);
+  }
+  if (row.geometry && row.category !== 'imagery' && map && !textOnly) {
+    detail.append(button(t('show'), () => {
+      $('panel').close();
+      if (inspection.current) inspection.close();
+      map.focus(row.geometry.coordinates);
+    }));
+  }
+  const credit = node('p');
+  credit.append(link(t('open') + ' / ' + source.name,row.url));
+  detail.append(credit,node('p',source.license,'mini'));
+  if (source.coverage) detail.append(node('p',source.coverage,'mini'));
+  detail.append(node('p',row.id,'mini'));
+  popup(...items,detail);
+}
+function overdue(s) {
+  return !s.success || s.error || now() - s.success > (s.max_age || s.interval * 2 + 120);
+}
+function lateSource(s) {
+  const check = snapshot.air_check;
+  if (s.id === 'adsblol' && check && !check.error && !s.error && check.next >= now()) return false;
+  return overdue(s);
+}
+function routeTable(report) {
+  const table = node('table',undefined,'routes');
+  const head = node('tr');
+  head.append(node('th','BGP'),node('th',t('earlier')),node('th',t('latest')));
+  table.append(head);
+  const labels = ['IPv4 ' + t('prefixes'),'IPv6 ' + t('prefixes'),t('networks')];
+  labels.forEach((label,i) => {
+    const row = node('tr');
+    const old = report.bgp_previous?.[i];
+    const current = report.bgp_counts[i];
+    row.append(node('th',label),node('td',old ?? '--'),node('td',current));
+    if (old != null && current !== old) row.className = 'routing-change';
+    table.append(row);
+  });
+  return table;
+}
+function internetStatus() {
+  const source = sources.get('ripestat');
+  const report = snapshot.events.find(r => r.source === 'ripestat' && r.metric === 'bgp_routing');
+  const reachable = snapshot.events.find(r => r.metric === 'reachability_change');
+  const ready = report && !overdue(source) && now() - report.time <= 21600;
+  const state = ready && report.value === 1 ? 'bgpChanged' : ready && report.value === 0 ? 'bgpSame' : '';
+  const utc = n => new Date(n*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+  const name = state ? t(state) : 'BGP --';
+  const control = button('',() => {
+    const routing = node('section');
+    routing.append(node('h3',t('routing') + ' / ' + region.country),link(source.name,source.url));
+    if (!ready) routing.append(node('p',report ? t('stale') : t('none')));
+    if (report) {
+      routing.append(node('p',utc(report.time),'mini'));
+      if (report.bgp_counts && state) {
+        routing.append(node('p',t(state === 'bgpSame' ? 'steady' : 'changedRoutes')),routeTable(report));
+      } else routing.append(node('p',report.title));
+      for (const change of snapshot.events.filter(r => r.source === 'ripestat' && r.metric === 'bgp_change' &&
+          r.time > report.time - 86400 && r.time <= report.time)) {
+        routing.append(node('p',change.title,'routing-change'));
+      }
+    }
+    routing.append(node('p',t('bgpNote')),node('p',t('bgpRule'),'mini'));
+    const reach = node('section');
+    reach.append(node('h3',t('reach')));
+    if (reachable) {
+      const feed = sources.get(reachable.source);
+      reach.append(link(feed.name,feed.url),node('p',utc(reachable.time),'mini'));
+      if (overdue(feed)) reach.append(node('p',t('stale')));
+    }
+    reach.append(node('p',reachable?.title || t('none')));
+    popup(node('h2',t('internet')),routing,reach);
+  });
+  control.dataset.layer = 'internet';
+  control.dataset.status = state;
+  control.setAttribute('aria-haspopup','dialog');
+  const value = reachable && !overdue(sources.get(reachable.source)) ? ' ' + (reachable.value > 0 ? '+' : '') + reachable.value + '%' : '';
+  control.append(node('span',value ? t('netShort') + value : t('internet')),node('b',name));
+  control.title = [t('internet') + value,name,report && utc(report.time)].filter(Boolean).join(' / ');
+  return control;
+}
+function extraShips() {
+  const sample = snapshot.aishub;
+  return sample && !offline && sample.expires > now() ? sample : null;
+}
+function shipSummary(sample) {
+  const box = node('section',undefined,'ship-summary');
+  box.append(node('h3',t('regionalShips') + ' / ' + sample.total),
+    node('p',t('govShips') + ' / ' + sample.government + ' / ' + t('military') + ' ' + sample.military +
+      ' / ' + t('law') + ' ' + sample.law_enforcement),
+    node('p',t('regionalNote'),'mini'),node('p',stamp(sample.time) + ' / ' + region.timezone,'mini'),
+    link('Open Waters AIS','https://openwaters.io/ais/'),'. ' + t('dataCredit') + ': ',
+    link('AISHub contributors','https://www.aishub.net/'));
+  return box;
+}
+function checkArea(check) {
+  return [t('checkArea') + ' ' + check.index + '/' + check.total,
+    check.lat.toFixed(2) + ', ' + check.lon.toFixed(2),t('radius') + ' ' + check.radius_nm + ' NM'].join(' / ');
+}
+function checkSummary(check) {
+  const box = node('section',undefined,'air-summary');
+  const at = time => local(time,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  box.append(node('h3',t('airComparison')),node('p',checkArea(check)));
+  if (check.error) {
+    const message = check.error === 'HTTP 429' ? t('rateLimit') + ' / ' + check.error : check.error;
+    box.append(node('p',message,'check-error'));
+  }
+  if (check.compared && !check.error) {
+    box.append(node('p',t('compared') + ' / ' + at(check.compared)));
+    const counts = node('div',undefined,'air-counts');
+    for (const [feed,total] of [['',check.shared],['adsb.fi',check.only_fi],['adsb.lol',check.only_lol]]) {
+      const cell = node('div',feed ? t('oneFeed').replace('{name}',feed) : t('bothFeeds'));
+      cell.append(node('b',total));
+      counts.append(cell);
+    }
+    box.append(counts);
+  } else box.append(node('p',t('noComparison')));
+  if (check.next && !offline) box.append(node('p',t('nextCheck') + ' / ' + at(check.next)));
+  box.append(node('p',t('areaNote'),'mini'));
+  return box;
+}
+function showSources() {
+  const items = [node('h2',t('sources')),node('p',region.timezone)];
+  if (snapshot.air_check) items.push(checkSummary(snapshot.air_check));
+  const copy = button(t('offline'),manageCopy);
+  copy.id = 'manage-copy';
+  items.push(copy);
+  if (extraShips()) items.push(shipSummary(extraShips()));
+  for (const s of sources.values()) {
+    const box = node('section');
+    box.append(link(s.name,s.url),node('p',t('checked') + ' / ' + stamp(s.checked)));
+    if (s.error) box.append(node('p',t('failed') + ' ' + s.error));
+    if (lateSource(s)) box.append(node('p',t('stale') + ' / ' + t('success') + ' ' + stamp(s.success)));
+    if (s.count === 0) box.append(node('p',t('gap')));
+    if (s.coverage) box.append(node('p',s.coverage));
+    box.append(node('p',s.license,'mini'));
+    if (s.license.includes('Open Database License')) box.append(link('ODbL 1.0','https://opendatacommons.org/licenses/odbl/1-0/'));
+    if (s.license === 'CC BY 4.0') box.append(link(s.license,'https://creativecommons.org/licenses/by/4.0/'));
+    items.push(box);
+  }
+  items.push(link(t('link'),latest.snapshot));
+  popup(...items);
+}
+function updateHealth() {
+  const missing = snapshot.sources.some(lateSource);
+  $('health').style.setProperty('--color',missing || offline ? 'var(--amber)' : 'var(--sea)');
+  $('checked').textContent = t(offline ? 'offline' : missing ? 'stale' : 'updated') + ' ' + stamp(latest.generated);
+  $('report-time').textContent = local(latest.generated,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  $('health').title = $('checked').textContent + ' / ' + t('sources');
+  $('health').setAttribute('aria-label',$('health').title);
+}
+async function manageCopy() {
+  const saved = await hasBriefing();
+  const items = [node('h2',t('save')),node('p',t('saveInfo'))];
+  if (!offline) items.push(button(t(saved ? 'replace':'save'),async e => {
+    e.currentTarget.disabled = true;
+    try {
+      await saveBriefing({latest, snapshot});
+      $('panel').close();
+    } catch (error) {
+      popup(node('p',t('unavailable')),node('p',error.message));
+    }
+  },'primary'));
+  if (saved) items.push(button(t('remove'),async () => {
+    await clearBriefing();
+    $('panel').close();
+    if (offline) location.reload();
+  }));
+  popup(...items);
+}
+function sidebar() {
+  const sel = $('category');
+  sel.replaceChildren(new Option(t('allLayers'),''));
+  $('layer-list').replaceChildren();
+  if (snapshot.events.some(r => r.track?.length >= 2)) {
+    for (const [id,flag,name,on] of [['all-tracks','all-tracks','allTracks',true],
+                                    ['zoom-tracks','no-auto-tracks','zoomTracks',false]]) {
+      const label = node('label');
+      const check = node('input');
+      check.type = 'checkbox';
+      check.id = id;
+      check.checked = document.body.classList.contains(flag) === on;
+      check.onchange = () => {
+        document.body.classList.toggle(flag,check.checked === on);
+        render();
+      };
+      label.append(check,node('span',undefined,'track-key'),t(name));
+      $('layer-list').append(label);
+    }
+  }
+  for (const cat of [...extraLayers,...region.layers]) {
+    sel.add(new Option(t(cat),cat));
+    if (cat === 'aviation' || cat === 'maritime') {
+      const kinds = ['civilian','military','unknown'];
+      if (cat === 'aviation') kinds.push('difference','milPlanes','helicopters');
+      if (cat === 'maritime') kinds.push('govShips');
+      for (const kind of kinds) {
+        sel.add(new Option(t(cat) + ' / ' + t(kind),cat + ':' + kind));
+      }
+    }
+    if (cat === 'news') sel.add(new Option(t('checkedOnly'),'news:verified'));
+    const label = node('label');
+    const check = node('input');
+    check.type = 'checkbox';
+    check.checked = active.has(cat);
+    check.onchange = () => {
+      if (check.checked) active.add(cat);
+      else active.delete(cat);
+      picked = trafficFilter = '';
+      sel.value = '';
+      render();
+    };
+    if (extraLayers.includes(cat)) {
+      const wrapper = node('div',undefined,'map-option');
+      label.append(check,icon({category:cat,metric:'location'}),t(cat));
+      const only = button(t('only'),() => {
+        onlyNew = false;
+        $('query').value = '';
+        choose(cat);
+        $('layers').click();
+      });
+      only.dataset.only = cat;
+      only.setAttribute('aria-pressed',String(picked === cat));
+      wrapper.append(label,only);
+      $('layer-list').append(wrapper);
+    } else {
+      const dot = node('i');
+      dot.style.backgroundColor = colors[cat];
+      label.append(check,dot,t(cat));
+      $('layer-list').append(label);
+    }
+  }
+  for (const kind of ['country','border','lake','river']) {
+    if (!map?.layers.has(kind)) continue;
+    const label = node('label');
+    const check = node('input');
+    check.type = 'checkbox';
+    check.id = 'map-' + kind;
+    check.checked = map.layers.get(kind);
+    check.onchange = () => map.showLayer(kind,check.checked);
+    label.append(check,node('span',kind === 'country' ? 'Aa' : undefined,'map-key ' + kind),t(kind));
+    $('layer-list').append(label);
+  }
+  if (region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
+    sel.add(new Option(t('anomaly'),':anomaly'));
+    sel.add(new Option(t('circling'),':circling'));
+  }
+  sel.value = trafficFilter ? picked + ':' + trafficFilter : picked;
+}
+function reset() {
+  document.body.classList.remove('all-tracks','no-auto-tracks');
+  active = defaultLayers();
+  if (map) for (const [kind,on] of map.layers) if (!on) map.showLayer(kind,true);
+  $('craft').value = 'all';
+  picked = trafficFilter = '';
+  $('query').value = '';
+  period = 'day';
+  onlyNew = false;
+  sidebar();
+  render();
+}
+function choose(cat,kind = '') {
+  const clear = picked === cat && trafficFilter === kind;
+  const choice = $('craft').value;
+  if (['military','civilian','unknown'].includes(kind) && choice !== 'all' &&
+      (choice === 'exclude' ? kind === 'civilian' : kind !== choice)) $('craft').value = 'all';
+  picked = clear ? '' : cat;
+  trafficFilter = clear ? '' : kind;
+  if (picked) active.add(picked);
+  if (trafficFilter === 'circling' || trafficFilter === 'anomaly') {
+    for (const layer of ['aviation','maritime']) if (region.layers.includes(layer)) active.add(layer);
+  }
+  sidebar();
+  render();
+}
+function periodRows(row) {
+  if (period === 'week') return true;
+  const hours = period === 'day' ? 24 : period;
+  if (typeof hours === 'number') return row.time >= latest.generated - hours*3600;
+  return local(row.time,{day:'numeric',month:'numeric'}) === period;
+}
+function drawFacts(items,events) {
+  const box = $('facts');
+  const turns = $('turns');
+  const counters = [];
+  box.replaceChildren();
+  function add(cat,label,value,hint,kind = '') {
+    if (cat && !region.layers.includes(cat)) return;
+    const filter = kind === 'air-total' || kind === 'total' ? '' : kind;
+    const b = button('',() => {
+      if (cat === 'power' && !current && loss) period = 'week';
+      if (kind) {
+        if (typeof period !== 'number' && period !== 'week') period = 'day';
+        onlyNew = false;
+        $('query').value = '';
+      }
+      choose(cat,filter);
+    });
+    b.dataset.layer = cat === 'maritime' && kind ? 'ship-' + kind : kind || cat;
+    b.setAttribute('aria-pressed',String(picked === cat && trafficFilter === filter));
+    const total = node('b',value);
+    if (kind) {
+      if (kind !== 'anomaly') total.prepend(icon({category:cat,classification:kind}));
+      const label = count => [cat && t(cat),filter && t(filter),t('inView'),String(count),hint].filter(Boolean).join(' / ');
+      b.setAttribute('aria-label',label(value));
+      if (value !== '--') counters.push(counts => {
+        const count = String(counts[cat && filter ? cat + ':' + filter : cat || filter] || 0);
+        if (total.lastChild.nodeValue === count) return;
+        total.lastChild.nodeValue = count;
+        b.title = label(count);
+        b.setAttribute('aria-label',b.title);
+      });
+    }
+    const past = cat === 'power' && !current && loss;
+    b.append(node('span',past ? t('lossShort') + ' ' + stamp(loss.time,true) : t(label)),total);
+    b.title = b.getAttribute('aria-label') || hint || t(label);
+    box.append(b);
+  }
+  const current = items.find(r => r.metric === 'morning_outage_mw');
+  const loss = current || (period === 'day' && !onlyNew && snapshot.events.find(r => r.metric === 'morning_outage_mw'));
+  const reach = items.find(r => r.metric === 'reachability_change');
+  const fires = items.filter(r => r.metric === 'fire_power').length;
+  function transport(cat,id,kinds) {
+    const feeds = snapshot.sources.filter(s => s.category === cat);
+    const fresh = feeds.filter(s => !overdue(s));
+    const time = Math.max(...fresh.map(s => s.success));
+    const reports = events.filter(r => r.category === cat);
+    const unknown = reports.filter(r => r.classification === 'unknown').length;
+    const note = fresh.length ? t('sample') + ' / ' + stamp(time) :
+      t(feeds.some(s => s.success) ? 'stale':'none');
+    const credit = $(id);
+    credit.hidden = !feeds.length;
+    credit.replaceChildren();
+    for (const source of feeds) {
+      const item = link(source.name,source.url);
+      if (lateSource(source)) {
+        item.className = 'overdue';
+        item.title = source.name + ' / ' + (source.error || t('stale'));
+        item.setAttribute('aria-label',item.title);
+      }
+      credit.append(item);
+    }
+    if (feeds.some(s => s.id === 'openwaters')) {
+      credit.append(link('ODbL','https://opendatacommons.org/licenses/odbl/1-0/'));
+    }
+    const check = cat === 'aviation' && snapshot.air_check;
+    if (check) {
+      const label = check.error === 'HTTP 429' ? t('rateLimit') :
+        t('checkArea') + ' ' + check.index + '/' + check.total;
+      const control = button(label,showSources,'air-check');
+      control.classList.toggle('waiting',!!check.error || !check.compared);
+      control.title = [t('airComparison'),label,check.error].filter(Boolean).join(' / ');
+      control.setAttribute('aria-label',control.title);
+      credit.append(control);
+    }
+    if (fresh.length) {
+      function tally(key,label,initial) {
+        const text = node('span',initial + ' ' + label);
+        credit.append(text);
+        counters.push(counts => {
+          const value = (counts[key] || 0) + ' ' + label;
+          if (text.textContent !== value) text.textContent = value;
+        });
+      }
+      tally(cat,t(cat).toLowerCase(),reports.length);
+      if (cat === 'aviation' && !check) tally('aviation:unknown',t('unknown').toLowerCase(),unknown);
+      credit.append(node('time',local(time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})));
+    } else credit.append(node('span',note));
+    credit.title = t('inView') + ' / ' + note + ' / ' + region.timezone;
+    add(cat,cat === 'aviation' ? 'airTotal' : 'maritime',fresh.length ? String(reports.length) : '--',
+      note,cat === 'aviation' ? 'air-total' : 'total');
+    for (const kind of kinds) {
+      const count = reports.filter(r => r.classification === kind).length;
+      add(cat,kind,fresh.length ? String(count) : '--',note,kind);
+    }
+    return reports;
+  }
+  add('power','loss',loss ? loss.value + ' MW' : '--',loss?.title);
+  if (sources.get('ripestat')?.category === 'internet') box.append(internetStatus());
+  else add('internet','internet',reach ? (reach.value > 0 ? '+' : '') + reach.value + '%' : '--',reach?.title);
+  const traffic = region.layers.some(cat => ['aviation','maritime'].includes(cat));
+  $('craft').hidden = !traffic;
+  $('craft').classList.toggle('filtered',$('craft').value !== 'all');
+  turns.hidden = !traffic;
+  box.append(turns);
+  if (traffic) {
+    const live = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
+    add('','anomaly',live ? String(events.filter(anomaly).length) : '--',t('anomalyHint'),'anomaly');
+  }
+  transport('aviation','air-update',['civilian','military','unknown']);
+  transport('maritime','sea-update',['civilian','military','unknown']);
+  if (!traffic || !region.layers.includes('power') || !region.layers.includes('internet')) {
+    add('hazards','heat',fires || (sources.get('firms')?.success ? '0' : '--'),t('heatNote'));
+  }
+  box.classList.toggle('many',box.children.length > 4);
+  box.classList.toggle('traffic-counts',traffic);
+  $('workspace').classList.toggle('two-credits',!$('air-update').hidden && !$('sea-update').hidden);
+  const craft = events.filter(r => r.metric === 'transport');
+  const brief = $('brief');
+  placeBrief();
+  brief.replaceChildren();
+  function shortcut(cat,kind,label) {
+    if (!region.layers.includes(cat) || (cat !== 'news' && !snapshot.sources.some(s => s.category === cat))) return;
+    const b = button('',() => {
+      onlyNew = false;
+      $('query').value = '';
+      choose(cat,kind);
+      if ($('events').hidden) expand(false);
+      $('feed').scrollTop = 0;
+    });
+    const name = kind || cat;
+    b.dataset.kind = name;
+    b.setAttribute('aria-pressed',String(picked === cat && trafficFilter === kind));
+    const reports = items.filter(r => kind ? trafficType(r) === kind : r.category === cat);
+    const total = node('b',reports.length);
+    if (kind) {
+      const current = snapshot.sources.some(s => s.category === cat && !overdue(s));
+      counters.push(counts => {
+        const value = current ? String(counts[kind] || 0) : '--';
+        if (total.textContent !== value) total.textContent = value;
+      });
+    }
+    b.append(total,node('span',t(name)));
+    b.title = t(label || name) + ' / ' + t(kind ? 'inView':'period');
+    const extra = kind === 'govShips' && extraShips();
+    if (extra?.government) {
+      total.dataset.area = '+' + extra.government;
+      b.title += ' / ' + t('regionalShips') + ' / ' + extra.government + ' / AISHub';
+    }
+    brief.append(b);
+  }
+  shortcut('aviation','milPlanes');
+  shortcut('aviation','helicopters');
+  shortcut('maritime','govShips','govBasis');
+  shortcut('news','');
+  brief.hidden = !brief.children.length;
+  turns.setAttribute('aria-pressed',String(trafficFilter === 'circling'));
+  turns.title = t('circling') + ' / ' + t('inView');
+  const available = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
+  const showTurns = counts => {
+    const value = available ? String(counts.circling || 0) : '--';
+    const total = turns.querySelector('b');
+    if (total.textContent !== value) total.textContent = value;
+    turns.classList.toggle('found',!!counts.circling);
+  };
+  counters.push(showTurns);
+  showTurns({circling:craft.filter(circling).length});
+  updateCounts = (locate,visible) => {
+    const counts = countVisible(visible,locate);
+    for (const update of counters) update(counts);
+  };
+}
+function drawDays(events) {
+  $('days').replaceChildren();
+  const days = new Map();
+  for (let d=6; d>=0; d--) {
+    const ts = latest.generated - 86400*d;
+    const key = local(ts,{day:'numeric',month:'numeric'});
+    days.set(key,{label:local(ts,{weekday:'short',day:'numeric'}),n:0});
+  }
+  for (const r of events) {
+    const day = days.get(local(r.time,{day:'numeric',month:'numeric'}));
+    if (day) day.n++;
+  }
+  const max = Math.max(1,...Array.from(days.values(),d => d.n));
+  for (const [k,d] of days) {
+    const b = button(d.label, () => {period = k; onlyNew = false; render();});
+    b.setAttribute('aria-pressed',String(period === k));
+    b.title = d.n + ' ' + t('events');
+    const bar = node('span');
+    bar.style.opacity = 0.1 + 0.9 * d.n/max;
+    b.append(bar);
+    $('days').append(b);
+  }
+  $('range').textContent = region.timezone;
+  const hours = new Intl.NumberFormat(lang,{style:'unit',unit:'hour',unitDisplay:'long'});
+  for (const control of $('periods').children) {
+    const n = Number(control.value);
+    control.setAttribute('aria-pressed',String(control.value === String(period)));
+    control.setAttribute('aria-label',n ? hours.format(n) : t(control.value));
+  }
+}
+function render() {
+  if (!snapshot) return;
+  const query = $('query').value.toLowerCase().trim();
+  const clock = now();
+  const events = snapshot.events.filter(row =>
+    row.metric !== 'transport' || offline || (!overdue(sources.get(row.source)) &&
+      clock - row.time <= (sources.get(row.source).max_age || Infinity)));
+  const matches = events.filter(row => onlyNew ? row.changed > since : periodRows(row));
+  const pins = (snapshot.last_seen || []).filter(r => r.expires > clock)
+    .map(r => ({...r,category:'lastSeen'}));
+  const ground = (snapshot.ground || []).filter(r => {
+    const source = sources.get(r.source);
+    return source && !overdue(source) && clock - r.time <= source.max_age;
+  });
+  const choice = $('craft').value;
+  const include = row => craftMatches(row,choice);
+  currentEvents = [...events,...locations,...pins,...ground].filter(include);
+  drawFacts(matches,events);
+  const traffic = snapshot.sources.filter(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
+  trafficDeadline = Math.min(...traffic.map(s => s.success + (s.max_age || 2 * s.interval + 120)));
+  for (const pin of pins) trafficDeadline = Math.min(trafficDeadline,pin.expires-1);
+  for (const row of ground) trafficDeadline = Math.min(trafficDeadline,row.time + sources.get(row.source).max_age);
+  const extra = extraShips();
+  if (extra) trafficDeadline = Math.min(trafficDeadline,extra.expires-1);
+  const routing = sources.get('ripestat');
+  if (routing && !overdue(routing)) {
+    trafficDeadline = Math.min(trafficDeadline,routing.success + 2 * routing.interval + 120);
+    const report = events.find(r => r.source === 'ripestat' && r.metric === 'bgp_routing');
+    if (report && report.time + 21600 >= clock) trafficDeadline = Math.min(trafficDeadline,report.time + 21600);
+  }
+  for (const row of events) {
+    const limit = sources.get(row.source).max_age;
+    if (limit) trafficDeadline = Math.min(trafficDeadline,row.time + limit);
+    if (circling(row) && row.circling.expires) trafficDeadline = Math.min(trafficDeadline,row.circling.expires);
+  }
+  const rows = matches.filter(row => include(row) && active.has(row.category) && (!picked || picked === row.category) &&
+    (trafficFilter === 'circling' ? circling(row) :
+      trafficFilter === 'anomaly' ? anomaly(row) : trafficFilter === 'difference' ? !!row.missing_feed :
+        trafficFilter === 'verified' ? row.status === 'verified' :
+        !trafficFilter || row.classification === trafficFilter || trafficType(row) === trafficFilter) &&
+    (!query || [row.title,row.location,sources.get(row.source).name,row.id,row.operator,row.role,row.model,row.description,
+      row.classification,registration(row),row.identity,row.vessel_name,currentFeeds(row),anomalyText(row),turnText(row)].join(' ').toLowerCase().includes(query)));
+  const places = trafficFilter || onlyNew ? [] : [...pins.filter(periodRows),...ground.filter(periodRows),...locations].filter(row =>
+    include(row) && (!picked || row.category === picked) && (query || active.has(row.category)) &&
+    (!query || [row.title,row.source,row.identity,row.flight,row.model,t(row.category)].join(' ').toLowerCase().includes(query)));
+  if (query || picked) rows.push(...places);
+  if (onlyNew) rows.sort((a,b) => b.changed - a.changed);
+  if (!query && !picked && !trafficFilter && !onlyNew) {
+    const headline = rows.findIndex(row => row.category === 'news');
+    if (headline > 0) rows.unshift(...rows.splice(headline,1));
+  }
+  $('all').setAttribute('aria-pressed', String(!onlyNew));
+  $('new').setAttribute('aria-pressed', String(onlyNew));
+  $('summary').hidden = !onlyNew;
+  $('summary').textContent = since ? t('last') + ' ' + stamp(since) : t('first');
+  const changes = events.filter(r => r.changed > since).length;
+  $('new').textContent = t('since') + (since && changes ? ' (' + changes + ')' : '');
+  $('count').textContent = rows.length;
+  listData = {rows,events,query,extra};
+  if (!$('events').hidden) drawFeed();
+  map?.set(query || picked ? rows : [...rows,...places],colors);
+  inspection.sync(currentEvents);
+  drawDays(events);
+  updateHealth();
+}
+function drawFeed() {
+  const {rows,events,query,extra} = listData;
+  const feed = $('feed');
+  const scroll = feed.firstChild ? feed.scrollTop : listScroll;
+  const fragment = document.createDocumentFragment();
+  if (extra && picked === 'maritime' && (!trafficFilter || trafficFilter === 'govShips') && !query && !onlyNew) {
+    fragment.append(shipSummary(extra));
+  }
+  for (const r of rows) {
+    const b = button('',() => selectReport(r.id),'row');
+    const foot = node('small',currentFeeds(r) || sources.get(r.source)?.name || r.source);
+    if (r.category === 'news') {
+      const host = new URL(r.url).hostname.replace(/^www\./,'');
+      if (host !== new URL(sources.get(r.source).url).hostname.replace(/^www\./,'')) foot.prepend(host + ' / ');
+    }
+    if (r.metric === 'transport') foot.append(node('small',t(r.classification)));
+    if (r.precision === 'mention') foot.append(node('small',r.location));
+    if (r.metric !== 'location') foot.append(node('em',r.revision > 1 && r.status !== 'corrected' ? t('revised') : t(r.status)));
+    const title = r.description || r.model;
+    let heading = r.title;
+    if (r.category === 'aviation' && title) {
+      heading = [r.flight || (r.registration !== 'unknown' && r.registration) || r.identity,title].filter(Boolean).join(' / ');
+    } else if (r.category === 'maritime') {
+      heading = [r.vessel_name || r.title,r.role,registration(r)].filter(v => v && v !== 'unknown').join(' / ');
+    }
+    b.append(tag(r),node('strong',heading),foot);
+    fragment.append(b);
+  }
+  if (!rows.length) {
+    const message = node('div',trafficFilter === 'govShips' ? t('govBasis') + ' / 0' : t('empty'),'empty');
+    if (trafficFilter === 'circling' && !events.some(circling)) message.append(node('p',t('noTurn')));
+    if (picked) {
+      const group = snapshot.sources.filter(s => s.category === picked);
+      if (trafficFilter === 'difference') {
+        message.append(node('p',snapshot.compared_at ? t('compared') + ' / ' + stamp(snapshot.compared_at) : t('noComparison')));
+      } else if (group.some(lateSource)) message.append(node('p',t('stale')));
+      else if (group.length && group.every(s => s.count === 0)) message.append(node('p',t('gap')));
+      if (group.length) message.append(button(t('sources'),showSources));
+    }
+    message.append(button(t('clear'),reset));
+    fragment.append(message);
+  }
+  feed.replaceChildren(fragment);
+  feed.scrollTop = scroll;
+}
+function translate() {
+  document.documentElement.lang = lang;
+  for (const item of document.querySelectorAll('[data-t]')) item.textContent = t(item.dataset.t);
+  $('lang').lang = lang === 'es' ? 'en' : 'es';
+  $('lang').textContent = lang === 'es' ? 'English' : 'Espa\u00f1ol';
+  $('expand').textContent = t($('events').hidden ? 'restore':'expand');
+  $('query').placeholder = t('search');
+  $('query').setAttribute('aria-label',t('search'));
+  $('category').setAttribute('aria-label',t('layers'));
+  $('craft').setAttribute('aria-label',t('craftFilter'));
+  $('close').setAttribute('aria-label',t('close'));
+  $('text').textContent = t(textOnly ? 'map':'text');
+  if (region) {
+    sidebar();
+    render();
+  }
+}
+function placeBrief() {
+  const parent = $('events').hidden ? $('scale') : document.querySelector('.asidehead');
+  if ($('brief').parentNode !== parent) parent.prepend($('brief'));
+}
+function expand(on) {
+  if (on === $('events').hidden) return;
+  if (on) {
+    listScroll = $('feed').scrollTop;
+    $('feed').replaceChildren();
+  }
+  $('events').hidden = on;
+  placeBrief();
+  document.querySelector('main').classList.toggle('expanded',on);
+  $('expand').setAttribute('aria-pressed',String(on));
+  $('expand').textContent = t(on ? 'restore':'expand');
+  if (!on && listData) drawFeed();
+  requestAnimationFrame(() => map?.resize());
+}
+function reader(on) {
+  if (on) expand(false);
+  textOnly = on;
+  document.body.classList.toggle('reader', on);
+  $('text').textContent = t(on ? 'map':'text');
+  if (!on) {
+    if (map) map.resize();
+    else if (!mapPending) startMap();
+  }
+}
+async function startMap() {
+  mapPending = true;
+  const fail = () => {reader(true);warning(t('unavailableMap'));};
+  try {
+    const mod = await import('./map.js');
+    map = await mod.makeMap(region,showMark,fail,(locate,visible) => updateCounts(locate,visible));
+    $('area').hidden = !region.view_bbox;
+    sidebar();
+    render();
+  } catch {
+    fail();
+  } finally {
+    mapPending = false;
+  }
+}
+class SiteError extends Error {}
+async function json(url) {
+  const r = await fetch(url,{cache:'no-store',credentials:'same-origin',mode:'same-origin'});
+  if (!r.ok) throw new SiteError(String(r.status));
+  return r.json();
+}
+function display(result, saved) {
+  latest = result.latest;
+  snapshot = result.snapshot;
+  offline = saved;
+  const first = !region;
+  region = snapshot.region;
+  sources = new Map(snapshot.sources.map(s => [s.id,s]));
+  locations = snapshot.locations || [];
+  const added = new Set(locations.map(row => row.category));
+  if (snapshot.last_seen) added.add('lastSeen');
+  if (snapshot.ground) added.add('ground');
+  const previous = extraLayers;
+  extraLayers = Object.keys(locationColors).filter(cat => added.has(cat));
+  if (first) active = defaultLayers();
+  else for (const cat of extraLayers) if (!previous.includes(cat) && !optionalLayers.includes(cat)) active.add(cat);
+  $('loading').hidden = true;
+  document.querySelector('main').hidden = false;
+  $('region').textContent = region.name;
+  document.title = region.name + ' / Cheyenne';
+  warning(saved ? t('offline') + ' / ' + stamp(latest.generated) : '');
+  if (saved) reader(true);
+  $('text').disabled = saved;
+  translate();
+  if (first && !saved) {
+    if (new URLSearchParams(location.search).has('text')) reader(true);
+    else startMap();
+  }
+  if (!saved) put('visited',latest.generated);
+}
+async function refresh() {
+  if (busy || authDenied) return;
+  busy = true;
+  try {
+    const next = await json('data/latest.json');
+    if (next.version !== 1 || !/^data\/snapshots\/[a-f0-9]{16}\.json$/.test(next.snapshot)) throw new SiteError();
+    if (!offline && next.snapshot === latest?.snapshot) {
+      updateHealth();
+      warning('');
+      return;
+    }
+    const data = await json(next.snapshot);
+    if (data.version !== 1 || !Array.isArray(data.events)) throw new SiteError();
+    display({latest:next,snapshot:data},false);
+  } catch (error) {
+    if (error instanceof SiteError && ['401','403'].includes(error.message)) {
+      authDenied = true;
+      $('panel').close();
+      document.querySelector('main').hidden = true;
+      $('region').textContent = '';
+      $('area').hidden = true;
+      $('loading').hidden = true;
+      for (const id of ['sources','health','lang']) $(id).disabled = true;
+      warning(t('auth'));
+    } else {
+      const copy = !snapshot && error instanceof TypeError && await readBriefing();
+      if (copy) display(copy,true);
+      else if (!offline) {
+        $('loading').hidden = true;
+        warning(t('error'));
+      }
+    }
+  } finally {
+    busy = false;
+  }
+}
+$('lang').onclick = () => {lang = lang === 'en' ? 'es':'en';put('lang',lang);translate();};
+$('layers').onclick = () => {
+  $('legend').hidden = !$('legend').hidden;
+  $('layers').setAttribute('aria-expanded',String(!$('legend').hidden));
+};
+document.addEventListener('click',e => {
+  if (!e.target.closest('#layers, #legend') && !$('legend').hidden) $('layers').click();
+});
+$('expand').onclick = () => expand(!$('events').hidden);
+function fitArea(full) {
+  const control = $('area');
+  control.setAttribute('aria-pressed',String(full));
+  control.dataset.t = full ? 'startArea' : 'fullArea';
+  control.textContent = t(control.dataset.t);
+  map?.fit(full ? region.bbox : region.view_bbox || region.bbox);
+}
+$('area').onclick = () => fitArea($('area').getAttribute('aria-pressed') !== 'true');
+$('fit').onclick = () => {
+  reset();
+  listScroll = $('feed').scrollTop = 0;
+  fitArea(false);
+};
+$('turns').onclick = () => {
+  period = 'day';
+  onlyNew = false;
+  $('query').value = '';
+  choose('','circling');
+};
+document.addEventListener('keydown',e => {
+  if (e.key !== 'Escape' || $('panel').open) return;
+  if (inspection.current) return inspection.close();
+  if (!$('legend').hidden) $('layers').click();
+  else if ($('events').hidden) expand(false);
+});
+$('craft').onchange = () => {
+  onlyNew = false;
+  picked = trafficFilter = $('query').value = '';
+  for (const cat of ['aviation','maritime']) if (region.layers.includes(cat)) active.add(cat);
+  listScroll = $('feed').scrollTop = 0;
+  sidebar();
+  render();
+};
+$('query').oninput = render;
+$('category').onchange = e => choose(...e.target.value.split(':'));
+$('new').onclick = () => {onlyNew = true;render();};
+$('all').onclick = () => {onlyNew = false;render();};
+for (const control of $('periods').children) control.onclick = () => {
+  period = Number(control.value) || control.value;
+  onlyNew = false;
+  render();
+};
+$('text').onclick = () => reader(!textOnly);
+$('sources').onclick = $('health').onclick = () => {if (snapshot) showSources();};
+$('panel').onclick = e => {if (e.target === $('panel')) $('panel').close();};
+function poll() {
+  if (document.hidden || authDenied) return;
+  if (now() > trafficDeadline) render();
+  refresh();
+}
+document.addEventListener('visibilitychange',poll);
+window.addEventListener('online',poll);
+setInterval(poll,30000);
+setInterval(() => {
+  if (!document.hidden && !offline && !authDenied && now() > trafficDeadline) render();
+},1000);
+translate();
+refresh();
+retireUnusedWorker();

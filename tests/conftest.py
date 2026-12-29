@@ -4,6 +4,9 @@ folder, so a test run never touches .cache) and stops it afterwards.
 """
 
 import http.client
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 import os
 import socket
 import subprocess
@@ -98,3 +101,17 @@ def board(tmp_path_factory):
     proc, b = launch(tmp_path_factory)
     yield b
     shut(proc)
+
+
+@pytest.fixture
+def site(tmp_path):
+    directory = tmp_path / 'site'
+    handler = partial(SimpleHTTPRequestHandler, directory=str(directory))
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield directory, 'http://127.0.0.1:%d/' % server.server_port
+        finally:
+            server.shutdown()
+            thread.join()

@@ -447,12 +447,12 @@ def test_an_investigation_is_built_arranged_kept_and_exported(browser, board, tm
     import zipfile
     context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
     context.add_init_script(SEEN)
+    context.route("**/api/intel/groups", lambda route: route.fulfill(json={"ask": False}))
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(board.url)
     page.wait_for_function("window.cheyenne && window.cheyenne.S", timeout=90000)
-    dismiss_intel_prompt(page)
     page.wait_for_selector("#boot", state="detached", timeout=30000)
     for title, hue in (("FIRST", 0), ("SECOND", 120), ("THIRD", 240)):
         page.evaluate(ADD_TRACE, [title, hue])
@@ -506,7 +506,6 @@ def test_an_investigation_is_built_arranged_kept_and_exported(browser, board, tm
     assert not page.is_visible("#inv")
     page.reload()
     page.wait_for_function("window.cheyenne && window.cheyenne.S", timeout=90000)
-    dismiss_intel_prompt(page, wait=8000)
     page.click("#btn-inv")
     page.wait_for_selector("#inv .inv-card >> nth=1")
     assert line_of(page) == ["FIRST", "THIRD"] and page.locator("#inv .inv-tray-card").count() == 3

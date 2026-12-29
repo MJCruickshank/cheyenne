@@ -1,0 +1,62 @@
+import argparse
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+
+from common import STATE
+from sitrep.collector import adapters, collect
+from sitrep.publish import export
+from sitrep.regions import load_region
+from sitrep.store import connect, review
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Make a static Cheyenne site.')
+    parser.add_argument('--region', required=True, help='Use a region name or a JSON file.')
+    parser.add_argument('--boundary', help='Use a GeoJSON boundary for the region.')
+    parser.add_argument('--output', type=Path, help='Use a separate directory for each region.')
+    parser.add_argument('--land', type=Path, help='Use a prepared map file for the region.')
+    parser.add_argument('--world', action='store_true', help='Link the reader to a world index one level up.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--collect', action='store_true', help='Check all sources that are due.')
+    mode.add_argument('--aircraft-only', action='store_true', help='Check only the aircraft source.')
+    mode.add_argument('--traffic-only', action='store_true', help='Check only aircraft and ship sources.')
+    mode.add_argument('--offline', action='store_true', help='Use saved data without checking any source.')
+    parser.add_argument('--review', nargs=2, metavar=('ID', 'STATUS'),
+                        help='Set the status to verified, corrected, reported or hidden.')
+    parser.add_argument('--title', help='Set the text for a correction.')
+    parser.add_argument('--list', action='store_true', help='Show the last 50 event identifiers.')
+    args = parser.parse_args()
+    if not (args.output or args.review or args.collect or args.aircraft_only or args.traffic_only or args.list):
+        parser.error('Select an output directory or an operation.')
+    region = load_region(args.region, args.boundary)
+    pairs = adapters(region)
+    sources = [s for s, _ in pairs]
+    archive = Path(STATE) / 'data' / 'sitrep' / (region['id'] + '.db')
+    if args.output and args.output.resolve() in archive.resolve().parents:
+        parser.error('Keep the database outside the output directory.')
+    with closing(connect(archive)) as db:
+        if args.aircraft_only or args.traffic_only:
+            layers = ('aviation',) if args.aircraft_only else ('aviation', 'maritime')
+            selected = [(s, worker) for s, worker in pairs if s['category'] in layers]
+            if not selected:
+                parser.error('Enable a selected layer in the region file.')
+            collect(db, region, selected)
+        elif args.collect or (args.output and not args.offline):
+            collect(db, region, pairs)
+        if args.review:
+            review(db, *args.review, title=args.title)
+        if args.list:
+            for row in db.execute('SELECT id,record FROM events ORDER BY observed DESC LIMIT 50'):
+                print(row['id'], row['record'])
+        if args.output:
+            count = export(db, region, sources, args.output, int(time.time()), world=args.world, land=args.land)
+            print('%s: %d records in %s' % (region['name'], count, args.output))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, KeyError, OSError) as exc:
+        sys.exit('Check the site configuration. %s' % exc)

@@ -41,3 +41,11 @@ Set `publish_last_seen` to `true` to mark an aircraft after later checks cover i
 **Ship registration**
 
 The first three digits of the ship radio identity can indicate the country of registration.
+
+**Phone reader**
+
+Serve only the export directory over HTTPS. Add `--offline` to use saved reports without source requests.
+
+```sh
+python3 publish.py --region private/region.json --output dist/region
+```
