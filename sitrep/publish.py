@@ -41,7 +41,8 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('products.js', 'products.css',
+    names = ('orbits.js', 'orbits.css',
+            'products.js', 'products.css',
             'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
@@ -50,7 +51,7 @@ def assets(region, *, land=None):
     files['maritime-registration.js'] = (ROOT / 'web' / 'js' / 'maritime-registration.js').read_bytes()
     vendor = ROOT / 'web' / 'vendor'
     for name in ('maplibre-gl.js', 'maplibre-gl.css', 'fonts/IBMPlexMono-500.woff2',
-                 'licenses/maplibre-gl-js.txt', 'licenses/ibm-plex-mono-OFL.txt'):
+                 'satellite.min.js', 'licenses/satellite-js.txt', 'licenses/maplibre-gl-js.txt', 'licenses/ibm-plex-mono-OFL.txt'):
         files[Path(name).name] = (vendor / name).read_bytes()
     cartography = Path(land) if land is not None else map_path(region['id'])
     if land is None and cartography.is_symlink():
@@ -129,6 +130,11 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if region.get('orbits') is True:
+        from .orbits import read_orbits
+        orbits = read_orbits(region)
+        if orbits:
+            data['orbits'] = orbits
     if region.get('airspace'):
         from .airspace import read_airspace
         data['airspace'] = read_airspace(region, now)

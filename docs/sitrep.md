@@ -85,3 +85,7 @@ Save reports and notes in the browser. Clear them after use on a shared device.
 **Scene comparison**
 
 Use `--products DIR` to compare or play images by date. Put `products.json` and the images in that directory.
+
+**Satellite passes**
+
+Set `orbits` to `true` and supply orbital elements in `.cache/sitrep/orbits/<id>.tle`. The reader estimates passes above the region center for 24 hours.
