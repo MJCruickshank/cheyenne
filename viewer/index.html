@@ -28,6 +28,12 @@
   </div>
   <button id="health"><i></i><span id="checked"></span><time id="report-time"></time></button>
   <button id="sources" data-t="sources">Sources</button>
+  <button id="map-toggle" hidden aria-pressed="false" aria-controls="tools facts scale">
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+      <path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+    </svg>
+  </button>
 </header>
 <button id="saved-traffic" hidden><span role="status"></span><time></time></button>
 <div id="alert" role="status" hidden></div>
@@ -37,6 +43,7 @@
     <div id="tools">
       <button id="layers" aria-controls="legend" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span data-t="layers">Layers</span></button>
       <button id="fit" data-t="fit">Reset view</button>
+      <button id="clear-stat" hidden><span></span></button>
       <select id="craft" aria-label="Craft filter" hidden>
         <option value="all" data-t="allCraft">All craft</option>
         <option value="exclude" data-t="excludeCivilian">Exclude civilian</option>
@@ -56,6 +63,12 @@
       <div id="sea-update" hidden></div>
     </div>
     <div id="scale">
+      <button id="stats-toggle" hidden aria-haspopup="dialog" aria-controls="panel">
+        <span><b id="total-aviation">--</b><span data-t="aviation"></span></span>
+        <span><b id="total-maritime">--</b><span data-t="maritime"></span></span>
+        <span><b id="total-anomaly">--</b><span data-t="anomaly"></span></span>
+        <span class="stats-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><span data-t="stats"></span></span>
+      </button>
       <div class="line">
         <b id="period-label" data-t="period">Time range</b><span id="range"></span>
         <div id="periods" role="group" aria-labelledby="period-label">

@@ -22,6 +22,17 @@ SOURCE = dict(id='sample', name='Test', url='https://example.org/', license='Tes
 ITEM = dict(id='abc', title='One report', time=NOW - 30, url='https://example.org/a', contact='private')
 
 
+@pytest.mark.parametrize('setting', ['show_saved_traffic', 'compact_controls'])
+def test_map_setting(database, setting):
+    assert setting not in snapshot(database, REGION, [], NOW)['region']
+    for value in (True, False):
+        area = dict(REGION, **{setting: value})
+        report = snapshot(database, area, [], NOW)
+        assert report['region'].get(setting, False) is value
+        assert (setting in report['region']) is value
+        assert not report['events']
+
+
 @pytest.mark.parametrize('category', ['aviation', 'maritime'])
 def test_saved_traffic_export(database, category):
     source = dict(SOURCE, category=category, max_age=120)
