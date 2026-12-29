@@ -66,6 +66,7 @@ export function nearbyPanel(selected, events, sources, open, cities = [], now = 
     const age = now-row.time;
     const limit = craft ? feed?.max_age || (row.category === 'aviation' ? 120 : 1800) :
       row.metric === 'fire_power' ? 86400 : 604800;
+    if (!(craft && row.stale) && (age > limit || (craft && feed && stale(feed)))) continue;
     reports.push({row,range,age,feed,kind:craft ? row.category : row.metric});
   }
   reports.sort((a,b) => a.range-b.range || a.age-b.age);

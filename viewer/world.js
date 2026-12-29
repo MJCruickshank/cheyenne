@@ -174,13 +174,16 @@ function refresh() {
   const items = new Map();
   const credits = new Map();
   const reporting = new Set();
+  const limited = new Set();
   for (const region of regions) {
     const byId = new Map(region.sources.map(s => [s.id,s]));
     for (const row of region.locations || []) {
       layers.set(row.category,tr(row.category,'en'));
     }
+    if (region.limited) limited.add(region.code);
     for (const source of region.sources) {
       if (active(source,now)) reporting.add(source.category);
+      if (source.error === 'HTTP 429') limited.add(source.name);
     }
     for (let row of region.reports) {
       const provider = byId.get(row.source);
@@ -189,6 +192,9 @@ function refresh() {
       if (!Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite) ||
           Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) continue;
       if (row.category === 'aviation' || row.category === 'maritime' || row.ground) {
+        if (row.metric !== 'transport') continue;
+        row = trafficPosition(row,provider,now,region.showSavedTraffic,region.failed);
+        if (!row) continue;
         credits.set(provider.name,provider.url);
         for (const id of [...(row.feeds || []),row.comparison_feed,row.missing_feed]) {
           const feed = byId.get(id);
@@ -196,6 +202,8 @@ function refresh() {
         }
       }
       if (!layers.has(row.category)) layers.set(row.category,tr(row.category,'en'));
+      if (!old || (old.stale && !row.stale) || (!!old.stale === !!row.stale && old.time < row.time)) {
+      }
     }
   }
   const live = new Set([...items.values()].filter(r => r.category === 'aviation' || r.ground).map(r => r.identity));
@@ -265,7 +273,10 @@ function refresh() {
   }
   const times = regions.map(r => r.generated).filter(Number.isFinite);
   const failed = regions.filter(r => r.failed).map(r => r.code);
+  const aged = reports.filter(r => r.stale).length;
   $('#status').textContent = [aged && status,
+    limited.size && 'Rate limit (HTTP 429) / ' + [...limited].join(', '),
+    times.length && 'Updated ' + date(Math.min(...times)),
     failed.length && 'Cannot update ' + failed.join(', ')].filter(Boolean).join(' / ');
   const attribution = $('#attribution');
   attribution.replaceChildren('Natural Earth');
@@ -291,6 +302,7 @@ async function load(region) {
       const data = await read(url + latest.snapshot);
       if (data.version !== 1 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error();
       region.comparedAt = data.compared_at;
+      region.showSavedTraffic = data.region?.show_saved_traffic === true;
       region.reports = data.events.concat(data.ground || []);
       region.locations = data.locations;
       region.lastSeen = data.last_seen;
@@ -299,8 +311,10 @@ async function load(region) {
     }
     region.generated = latest.generated;
     region.failed = false;
+    region.limited = false;
   } catch (error) {
     region.failed = true;
+    region.limited = error.status === 429;
     if (region.snapshot && (error.status === 401 || error.status === 403)) {
       if (detailRegions.has(region)) {
         $('#detail').close();

@@ -248,26 +248,43 @@ def canonical(url):
     return urlunsplit(('https', parts.netloc.lower(), parts.path.rstrip('/'), urlencode(query), ''))
 
 
-def timeline(db, region, sources, now):
+def timeline(db, region, sources, now, *, saved=None):
     available = {}
+    overdue = set()
+    retained = []
     for source in sources:
         if source['category'] in TRANSPORT:
             last = check(db, source['id'])
+            if saved is not None and 0 < (last.get('success') or 0) <= now and last.get('count'):
+                retained.append(source['id'])
             if last.get('error') or now - (last.get('success') or 0) > 2 * source['interval'] + 120:
-                continue
+                if source['id'] not in retained:
+                    continue
+                overdue.add(source['id'])
         available[source['id']] = source
     seen = set()
-    rows = db.execute("""
+    cutoff = now - WEEK
+    clause = 'e.observed BETWEEN ? AND ?'
+    values = [cutoff, now]
+    if retained:
+        params = ','.join('?' for _ in retained)
+        clause += f' OR (e.observed < ? AND e.source IN ({params}))'
+        values.extend([cutoff, *retained])
+    rows = db.execute(f"""
         SELECT e.*, r.status, r.title, r.reviewed FROM events e
         LEFT JOIN reviews r ON e.id=r.id AND (r.revision=e.revision OR r.status='hidden')
-        WHERE e.observed BETWEEN ? AND ? ORDER BY e.observed DESC, e.changed DESC, e.id
-    """, (now - WEEK, now))
+        WHERE {clause} ORDER BY e.observed DESC, e.changed DESC, e.id
+    """, values)
     for record in rows:
         if record['source'] not in available or record['status'] == 'hidden':
             continue
         row = json.loads(record['record'])
-        limit = available[record['source']].get('max_age')
-        if limit and now - row['time'] > limit:
+        source = available[record['source']]
+        if source['category'] != row['category']:
+            continue
+        limit = source.get('max_age')
+        stale = row['time'] < cutoff or record['source'] in overdue or (limit and now - row['time'] > limit)
+        if stale and record['source'] not in retained:
             continue
         area = area_for(region, row['category'])
         if 'geometry' in row and not contains(area['boundary'], row['geometry']['coordinates']):
@@ -280,6 +297,11 @@ def timeline(db, region, sources, now):
                 row['title'] = record['title']
         category = row['category']
         if category in TRANSPORT and row.get('metric') != 'transport':
+            continue
+        if stale:
+            if (category in region['layers'] and row['status'] != 'hidden'
+                    and row.get('geometry') and row['precision'] == 'point'):
+                saved.append(row)
             continue
         if category == 'news':
             keys = [('url', canonical(row['url'])), ('title', row['time'] // 86400,
@@ -294,7 +316,7 @@ def timeline(db, region, sources, now):
             yield row
 
 
-def current_reports(db, region, sources, now):
+def current_reports(db, region, sources, now, *, saved=None):
     public_region = {k: region[k] for k in ('id', 'name', 'country', 'bbox', 'center', 'timezone',
                                               'boundary', 'layers', 'languages', 'view_bbox') if k in region}
     public_region['bbox'] = map_area(region)
@@ -307,7 +329,7 @@ def current_reports(db, region, sources, now):
         public.update({key: status.get(key) for key in ('success', 'checked', 'error', 'count')})
         public_sources.append(public)
     report = dict(version=1, region=public_region, sources=public_sources,
-                  events=list(timeline(db, region, sources, now)))
+                  events=list(timeline(db, region, sources, now, saved=saved)))
     if region.get('compare_aircraft'):
         from .comparison import combine
         combine(db, region, report, now)
@@ -317,9 +339,44 @@ def current_reports(db, region, sources, now):
     return report
 
 
+def add_saved_traffic(db, region, report, saved):
+    from .comparison import samples_for
+    from .layers import AIR_FEEDS
+
+    def key(row):
+        category = 'aviation' if row.get('ground') else row['category']
+        identity = row.get('identity', '').strip().upper()
+        return category, identity if identity and identity != 'UNKNOWN' else row['id']
+
+    present = {key(r) for field in ('events', 'ground', 'last_seen') for r in report.get(field, [])
+               if r.get('metric') == 'transport'}
+    samples = samples_for(db, region)
+    excluded = {code for sample in samples.values() for code in sample['excluded']}
+    hidden = {r[0].partition('-')[2] for r in db.execute(
+        "SELECT id FROM reviews WHERE status='hidden' AND (id LIKE 'adsbfi-%' OR id LIKE 'adsblol-%')")}
+    for row in saved:
+        identity = key(row)
+        if identity in present:
+            continue
+        if row['source'] in AIR_FEEDS and row['category'] == 'aviation':
+            if region.get('compare_aircraft') and row['source'] not in samples:
+                continue
+            if row['id'].partition('-')[2] in hidden or identity[1].removeprefix('ICAO ').lower() in excluded:
+                continue
+        present.add(identity)
+        row['stale'] = True
+        if row.get('ground'):
+            if 'ground' in report:
+                report['ground'].append(dict(row, category='ground'))
+        else:
+            report['events'].append(row)
+    report['events'].sort(key=lambda row: row['time'], reverse=True)
+
+
 def snapshot(db, region, sources, now):
     from .tracks import mark_turns
-    report = current_reports(db, region, sources, now)
+    saved = [] if region.get('show_saved_traffic') is True else None
+    report = current_reports(db, region, sources, now, saved=saved)
     mark_turns(db, region, report['events'], now)
     if region.get('airspace') and any(s['id'] == 'adsbfi' for s in sources):
         from .comparison import samples_for
@@ -340,4 +397,6 @@ def snapshot(db, region, sources, now):
                 military, law = counts['military'], counts['law_enforcement']
                 report['aishub'] = dict(time=stamp, expires=expires, total=counts['total'],
                                         government=military + law, military=military, law_enforcement=law)
+    if saved:
+        add_saved_traffic(db, region, report, saved)
     return report

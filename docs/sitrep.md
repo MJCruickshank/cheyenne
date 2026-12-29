@@ -65,3 +65,7 @@ Select FAA sources in `airspace` by state, control center, or country section. D
 **Satellite map**
 
 Install Pillow. Set `satellite` to `true` to add a daily image from NASA GIBS.
+
+**Report age**
+
+Set `show_saved_traffic` to `true` to keep old positions on the map. A clock marks a stale position.

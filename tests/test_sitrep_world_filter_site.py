@@ -79,6 +79,39 @@ def test_world_craft_filter(site, monkeypatch, suffix):
 
 
 @pytest.mark.browser
+def test_world_stale_traffic(site, monkeypatch):
+    api = pytest.importorskip('playwright.sync_api')
+    directory, url = site
+    region = world_filter_site(directory, monkeypatch)
+    latest = json.loads((region / 'data/latest.json').read_bytes())
+    data = json.loads((region / latest['snapshot']).read_bytes())
+    data['region']['show_saved_traffic'] = True
+    feed = next(source for source in data['sources'] if source['category'] == 'aviation')
+    feed['error'] = 'HTTP 429'
+    with api.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        page.add_init_script('Date.now = () => %d' % (latest['generated'] * 1000))
+        page.route('**/xx/data/snapshots/*', lambda route: route.fulfill(json=data))
+        page.goto(url + '?simple')
+        page.evaluate('Date.now = () => %d' % ((latest['generated'] + 7200) * 1000))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        for category in ('aviation', 'maritime'):
+            api.expect(page.locator('#layers [data-category=%s] b' % category)).to_have_text('2')
+        ground = page.locator('#layers [data-category=ground]')
+        ground.tap()
+        api.expect(ground.locator('b')).to_have_text('1')
+        page.locator('#craft').select_option('unknown')
+        marker = page.locator('#map .vehicle.stale')
+        api.expect(marker).to_have_count(1)
+        marker.tap()
+        api.expect(page.locator('#rows')).to_contain_text('First report')
+        api.expect(page.locator('#rows')).to_contain_text('Stale position')
+        api.expect(page.locator('#rows')).to_contain_text('UTC')
+        browser.close()
+
+
+@pytest.mark.browser
 def test_world_access_change(site, monkeypatch):
     from tools import prepare_world
 

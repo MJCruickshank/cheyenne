@@ -5,7 +5,7 @@ import pytest
 
 from sitrep.collector import collect, retry_after
 from test_regions import sample_region
-from sitrep.store import WEEK, check, connect, ingest, review, snapshot
+from sitrep.store import WEEK, check, connect, current_reports, failure, ingest, review, snapshot
 
 
 @pytest.fixture
@@ -20,6 +20,82 @@ REGION = sample_region()
 SOURCE = dict(id='sample', name='Test', url='https://example.org/', license='Test', interval=300,
               category='news', token='private')
 ITEM = dict(id='abc', title='One report', time=NOW - 30, url='https://example.org/a', contact='private')
+
+
+@pytest.mark.parametrize('category', ['aviation', 'maritime'])
+def test_saved_traffic_export(database, category):
+    source = dict(SOURCE, category=category, max_age=120)
+    item = dict(ITEM, metric='transport', precision='point', status='measured', identity='Sample 1',
+                geometry=dict(type='Point', coordinates=[-80, 26]))
+    area = dict(REGION, show_saved_traffic=True)
+    ingest(database, source, area, [item], NOW)
+    live = snapshot(database, area, [source], NOW)['events'][0]
+    assert 'stale' not in live
+    for offset in (91, 900, WEEK * 2):
+        assert not current_reports(database, area, [source], NOW + offset)['events']
+        saved = snapshot(database, area, [source], NOW + offset)
+        assert saved['events'] == [dict(live, stale=True)]
+        assert 'private' not in str(saved)
+        assert saved['sources'][0]['success'] == NOW
+    smaller = dict(area, **{category + '_bbox': REGION['bbox']})
+    assert not snapshot(database, smaller, [source], NOW + 900)['events']
+    assert not snapshot(database, area, [], NOW + 900)['events']
+    assert not snapshot(database, dict(area, layers=['news']), [source], NOW + 900)['events']
+    review(database, live['id'], 'hidden', now=NOW + 901)
+    assert not snapshot(database, area, [source], NOW + 902)['events']
+
+
+def test_saved_traffic_retains_only_the_last_sample(database):
+    area = dict(REGION, show_saved_traffic=True)
+    source = dict(SOURCE, id='traffic', category='aviation', max_age=120)
+    item = dict(ITEM, metric='transport', precision='point', identity='Sample 1',
+                geometry=dict(type='Point', coordinates=[-80, 22]))
+    ingest(database, SOURCE, area, [ITEM], NOW)
+    ingest(database, source, area, [item, dict(item, id='other', identity='Sample 2')], NOW)
+    ingest(database, source, area, [dict(item, time=NOW + 20)], NOW + 20)
+    failure(database, source, NOW + 320, 'HTTP 429')
+    saved = snapshot(database, area, [source, SOURCE], NOW + WEEK * 2)
+    assert len(saved['events']) == 1
+    assert saved['events'][0]['time'] == NOW + 20
+    assert saved['events'][0]['stale']
+    assert not snapshot(database, REGION, [source, SOURCE], NOW + WEEK * 2)['events']
+
+
+@pytest.mark.parametrize('category', ['aviation', 'maritime'])
+def test_saved_traffic_failure(database, category):
+    source = dict(SOURCE, category=category, max_age=120)
+    item = dict(ITEM, metric='transport', precision='point', identity='Sample 1',
+                geometry=dict(type='Point', coordinates=[-80, 22]))
+    area = dict(REGION, show_saved_traffic=True)
+    ingest(database, source, area, [item], NOW)
+    failure(database, source, NOW + 10, 'HTTP 429', retry=500)
+    report = snapshot(database, area, [source], NOW + 10)
+    assert report['events'][0]['stale']
+    assert report['events'][0]['time'] == item['time']
+    assert report['sources'][0]['error'] == 'HTTP 429'
+    assert report['sources'][0]['checked'] == NOW + 10
+    assert report['sources'][0]['success'] == NOW
+    assert check(database, source['id'])['due'] == NOW + 510
+    assert not current_reports(database, area, [source], NOW + 10)['events']
+    assert not snapshot(database, REGION, [source], NOW + 10)['events']
+    ingest(database, source, area, [dict(item, time=NOW + 510)], NOW + 510)
+    assert 'stale' not in snapshot(database, area, [source], NOW + 510)['events'][0]
+    ingest(database, source, area, [], NOW + 810)
+    failure(database, source, NOW + 1110, 'Connection failed')
+    assert not snapshot(database, area, [source], NOW + 1110)['events']
+
+
+def test_saved_ground_traffic(database):
+    area = dict(REGION, show_saved_traffic=True, include_ground=True)
+    source = dict(SOURCE, category='aviation', max_age=120)
+    item = dict(ITEM, metric='transport', precision='point', identity='Sample 1', ground=True,
+                geometry=dict(type='Point', coordinates=[-80, 22]))
+    ingest(database, source, area, [item], NOW)
+    report = snapshot(database, area, [source], NOW + 900)
+    assert not report['events'] and report['ground'][0]['stale']
+    assert report['ground'][0]['category'] == 'ground'
+    report = snapshot(database, dict(area, include_ground=False), [source], NOW + 900)
+    assert not report['events'] and 'ground' not in report
 
 
 def test_export_filter(database):
@@ -157,6 +233,43 @@ def air_checks(database, monkeypatch):
         return report, {row['identity']: row for row in report['events']}
 
     return feeds, run
+
+
+def test_saved_aircraft_comparison(database, air_checks):
+    feeds, run = air_checks
+    area = dict(REGION, compare_aircraft=True, show_saved_traffic=True)
+    _, live = run(0, area)
+    report, rows = run(150, area, False)
+    assert len(report['events']) == len(rows) == len(live)
+    assert all(row['stale'] and row['time'] == NOW - 1 for row in rows.values())
+    assert not any('missing_feed' in row for row in rows.values())
+    report, rows = run(150, area)
+    assert len(report['events']) == len(rows) == len(live)
+    assert {key for key, row in rows.items() if row.get('stale')} == {'ICAO AAAA03'}
+    review(database, live['ICAO AAAA01']['id'], 'hidden', now=NOW + 151)
+    feeds['adsbfi'].append(dict(feeds['adsbfi'][0], hex='aaaa03', dbFlags=8))
+    run(200, area)
+    report, rows = run(400, area, False)
+    assert list(rows) == ['ICAO AAAA02'] and rows['ICAO AAAA02']['stale']
+    changed = dict(area, aviation_bbox=REGION['bbox'])
+    assert not run(400, changed, False)[0]['events']
+
+
+def test_saved_aircraft_feed_failure(air_checks):
+    feeds, run = air_checks
+    area = dict(REGION, compare_aircraft=True, show_saved_traffic=True)
+    run(0, area)
+    feeds['adsblol'] = None
+    report, rows = run(1440, area)
+    assert report['sources'][1]['error'] == 'Connection failed'
+    assert 'compared_at' not in report and len(report['events']) == 3
+    assert not any('missing_feed' in row for row in rows.values())
+    assert rows['ICAO AAAA01']['feeds'] == ['adsbfi']
+    assert {key for key, row in rows.items() if row.get('stale')} == {'ICAO AAAA03'}
+    feeds['adsblol'] = []
+    report, rows = run(2880, area)
+    assert report['sources'][1]['count'] == 0
+    assert set(rows) == {'ICAO AAAA01', 'ICAO AAAA02'}
 
 
 def test_aircraft_comparison_lifetime(database, air_checks):

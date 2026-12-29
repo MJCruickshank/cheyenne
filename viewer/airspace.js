@@ -182,6 +182,10 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
       (r.classification === 'military' || r.classification === 'government' || r.government === true));
     ships = mapped.filter(r => r.category === 'maritime');
     for (const [id,label,category,rows] of [['hud-air','officialAir','aviation',aircraft],['hud-ships','maritime','maritime',ships]]) {
+      const aged = rows.filter(row => row.stale).length;
+      const ready = getMap() && feeds.some(s => s.category === category && (fresh(s) || staleSources.has(s.id)));
+      const hint = t('inView') + (aged ? ' / ' + t('staleTraffic') + ' ' + aged : '');
+      value(id,ready ? String(rows.length) : '--',t(label) + ' / ' + hint,!ready || (aged > 0 && aged === rows.length));
     }
     refreshRoster?.();
   }
@@ -192,7 +196,9 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
     const counter = $(sea ? 'hud-ships' : 'hud-air').querySelector('b');
     const total = counter.textContent;
     const extra = sea && extraShips();
+    const aged = rows.filter(row => row.stale).length;
     box.append(node('h2',title),node('p',t('inView') + ' / ' + total));
+    if (aged) box.append(node('p',t('staleReports') + ' / ' + aged,'notice-warning'));
     if (extra) box.append(shipSummary(extra));
     if (!rows.length) box.append(node('p',t('empty')));
     let pos = 0;
@@ -202,6 +208,7 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
       for (const row of rows.slice(pos,pos+size)) {
         const item = button('',() => selectReport(row.id),'notice-row');
         item.append(node('strong',row.title),node('small',[t(row.classification),row.operator,row.role].filter(Boolean).join(' / ')));
+        if (row.stale) item.append(node('span',t('stalePosition') + ' / ' + utc(row.time),'notice-warning'));
         if (row.government && row.classification !== 'military') item.append(node('span',t('governmentBasis')));
         box.append(item);
       }
@@ -216,6 +223,9 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
         return;
       }
       const current = sea ? ships : aircraft;
+      if (counter.textContent === total &&
+          extra === (sea && extraShips()) && rows.length === current.length &&
+          rows.every((row,i) => row === current[i])) return;
       const scroll = $('panel').scrollTop;
       roster(sea,pos);
       $('panel').scrollTop = scroll;

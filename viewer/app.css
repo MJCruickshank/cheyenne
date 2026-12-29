@@ -26,6 +26,9 @@ button[aria-pressed=true],button[aria-expanded=true]{background:#19423f;color:#8
 button:disabled{opacity:.5;cursor:default}
 #alert,#loading{font:13px var(--mono);padding:10px 18px;text-align:center;color:var(--amber);background:#342c27}
 #loading{margin:auto;background:none;color:var(--mute)}
+#saved-traffic{flex:none;min-height:32px;padding:3px 6px;background:#3b2b16;color:#ffda8b;font:600 12px/1.2 system-ui;border:0;border-radius:0}
+#saved-traffic time{font:11px var(--mono);white-space:nowrap}
+.tag .stale-tag{color:#ffda8b}
 main{display:grid;grid-template-columns:minmax(0,1fr) clamp(335px,30vw,435px);flex:1 1 0;min-height:0}
 main.expanded{display:block}
 main.expanded #workspace{height:100%}
