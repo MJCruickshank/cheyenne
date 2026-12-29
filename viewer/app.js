@@ -393,6 +393,9 @@ function checkArea(check) {
   return [t('checkArea') + ' ' + check.index + '/' + check.total,
     check.lat.toFixed(2) + ', ' + check.lon.toFixed(2),t('radius') + ' ' + check.radius_nm + ' NM'].join(' / ');
 }
+function checkTime(value) {
+  return value ? local(value,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}) : t('none');
+}
 function checkSummary(check) {
   const box = node('section',undefined,'air-summary');
   box.append(node('h3',t('airComparison')),node('p',checkArea(check)));
@@ -401,6 +404,7 @@ function checkSummary(check) {
     box.append(node('p',message,'check-error'));
   }
   if (check.compared && !check.error) {
+    box.append(node('p',t('compared') + ' / ' + checkTime(check.compared)));
     const counts = node('div',undefined,'air-counts');
     for (const [feed,total] of [['',check.shared],['adsb.fi',check.only_fi],['adsb.lol',check.only_lol]]) {
       const cell = node('div',feed ? t('oneFeed').replace('{name}',feed) : t('bothFeeds'));
@@ -409,6 +413,7 @@ function checkSummary(check) {
     }
     box.append(counts);
   } else box.append(node('p',t('noComparison')));
+  if (check.next > now() && !offline) box.append(node('p',t('nextCheck') + ' / ' + checkTime(check.next)));
   box.append(node('p',t('areaNote'),'mini'));
   return box;
 }
@@ -438,6 +443,27 @@ function showSources() {
   if (snapshot.air_check) items.push(checkSummary(snapshot.air_check));
   if (extraShips()) items.push(shipSummary(extraShips()));
   for (const s of sources.values()) {
+    const box = node('section',undefined,'source-status');
+    const state = !s.success ? 'none' : lateSource(s) ? 'stale' : 'updated';
+    box.append(link(s.name,s.url),' / ',node('strong',t(state)));
+    if (s.success && Number.isInteger(s.count) && s.count >= 0) {
+      const sample = [t('sample'),s.count.toLocaleString(lang)];
+      if (s.id === 'adsbfi' || s.id === 'adsblol') {
+        sample.push(t(s.id === 'adsblol' && snapshot.air_check?.total > 1 ? 'area' : 'fullArea'));
+      }
+      box.append(node('p',sample.join(' / ')));
+      if (s.count === 0) box.append(node('p',t('gap')));
+    }
+    box.append(node('p',t('checked') + ' / ' + checkTime(s.checked)));
+    if (s.success && s.success !== s.checked) box.append(node('p',t('success') + ' / ' + checkTime(s.success)));
+    if (s.error) {
+      const label = s.error === 'HTTP 429' ? t('rateLimit') : t('failed');
+      box.append(node('p',label + ' / ' + s.error,'notice-warning'));
+      if (!offline) {
+        const next = s.id === 'adsblol' && snapshot.air_check?.next;
+        box.append(node('p',t('nextCheck') + ' / ' + checkTime(next > now() ? next : null)));
+      }
+    }
     if (s.coverage) box.append(node('p',s.coverage));
     box.append(node('p',s.license,'mini'));
     if (s.license.includes('Open Database License')) box.append(link('ODbL 1.0','https://opendatacommons.org/licenses/odbl/1-0/'));
@@ -701,6 +727,7 @@ function showStats() {
   if (area.childElementCount) panel.append(node('h3',t('regionTotals') + ' / ' + region.name),area);
   const extra = extraShips();
   if (extra) panel.append(shipSummary(extra));
+  if (sources.size) panel.append(button(t('sources'),showSources));
   popup(panel);
   updateStats();
 }
