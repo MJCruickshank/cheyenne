@@ -1,4 +1,5 @@
 import {anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
+import {openTrends} from './trends.js';
 import {orbits} from './orbits.js';
 import {showProducts} from './products.js';
 import {notebook} from './notebook.js';
@@ -1268,6 +1269,10 @@ $('board').onclick = () => {
   if (snapshot.orbits?.length) {
     actions.push(['orbits',l('Satellites','Sat\u00e9lites'),l('Tracks and passes','Rutas y pasos'),orbitView.open,
       'M8 11l5-5 5 5-5 5ZM2 9l4-4 3 3-4 4ZM15 17l4-4 3 3-4 4ZM4 16q0 4 4 4m-6-4q0 6 6 6']);
+  }
+  if (snapshot.trends?.length) {
+    actions.push(['trends',l('Trends','Tendencias'),l('Graphs and CSV','Gr\u00e1ficas y CSV'),
+      () => openTrends({node,popup,series:snapshot.trends}),'M3 3v18h18M6 16l5-6 4 3 6-8']);
   }
   openBoard({node,button,popup,map,region,t,rows:currentEvents,report:selectReport,actions,
     share:() => viewLink({map,period,active,hideStale,craft:$('craft').value,category:$('category').value,

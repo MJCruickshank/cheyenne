@@ -93,3 +93,7 @@ Set `orbits` to `true` and supply orbital elements in `.cache/sitrep/orbits/<id>
 **Image history**
 
 Set `satellite_history` to a value from 1 to 7, including the current image. Dates can have gaps.
+
+**Trends**
+
+Use `--trends DIR` with Cheyenne CSV files to show charts for night lights, vegetation and burned areas.

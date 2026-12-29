@@ -4,7 +4,8 @@ const worker = new URL('sw.js', root)
 const prefix = 'cheyenne-briefing:' + encodeURIComponent(root.pathname) + ':'
 const cacheName = prefix + '1'
 const key = new URL('.briefing', root).href
-const files = ['satellite.min.js', 'orbits.js', 'orbits.css',
+const files = ['trends.js', 'trends.css',
+            'satellite.min.js', 'orbits.js', 'orbits.css',
             'products.js', 'products.css',
             'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
@@ -93,7 +94,7 @@ export async function saveBriefing(data) {
     const urls = names.map(name => new URL(name, bundle).href)
     for (const [i, url] of urls.entries()) await cache.put(url, responses[i])
     const events = data.snapshot.events.map(({track,...row}) => row)
-    const {last_seen, ground, products, orbits, ...snapshot} = data.snapshot
+    const {last_seen, ground, products, orbits, trends, ...snapshot} = data.snapshot
     await cache.put(key, new Response(JSON.stringify({latest: data.latest, snapshot: {...snapshot,events}}), {
         headers: {'Content-Type': 'application/json', 'X-Cheyenne-Assets': data.latest.assets}
     }))

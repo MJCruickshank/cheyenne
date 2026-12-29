@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--region', required=True, help='Use a region name or a JSON file.')
     parser.add_argument('--boundary', help='Use a GeoJSON boundary for the region.')
     parser.add_argument('--output', type=Path, help='Use a separate directory for each region.')
+    parser.add_argument('--trends', type=Path, help='Add Cheyenne CSV graphs from a local directory.')
     parser.add_argument('--products', type=Path, help='Add prepared images from a local directory.')
     parser.add_argument('--land', type=Path, help='Use a prepared map file for the region.')
     parser.add_argument('--world', action='store_true', help='Link the reader to a world index one level up.')
@@ -30,8 +31,9 @@ def main():
     parser.add_argument('--title', help='Set the text for a correction.')
     parser.add_argument('--list', action='store_true', help='Show the last 50 event identifiers.')
     args = parser.parse_args()
-    if args.products and not args.output:
-        parser.error('Use --products with --output.')
+    for option in ('trends', 'products'):
+        if getattr(args, option) and not args.output:
+            parser.error(f'Use --{option} with --output.')
     if not (args.output or args.review or args.collect or args.aircraft_only or args.traffic_only or args.airspace_only or args.list):
         parser.error('Select an output directory or an operation.')
     region = load_region(args.region, args.boundary)
@@ -69,7 +71,7 @@ def main():
                 print(row['id'], row['record'])
         if args.output:
             count = export(db, region, sources, args.output, int(time.time()), world=args.world,
-                           land=args.land, products_dir=args.products)
+                           land=args.land, products_dir=args.products, trends_dir=args.trends)
             print('%s: %d records in %s' % (region['name'], count, args.output))
 
 

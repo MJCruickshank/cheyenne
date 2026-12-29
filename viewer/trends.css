@@ -1,0 +1,20 @@
+#trend-view{min-width:0}
+#trend-series{display:block;width:100%;margin:12px 0 14px;min-height:44px;font-size:16px;text-overflow:ellipsis}
+#trend-view small{display:block;color:var(--mute);font-size:13px}
+.trend-value{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px;margin:12px 0 4px;font:14px var(--mono)}
+.trend-value strong{color:var(--sea);font-size:17px}
+#trend-graph{display:block;width:100%;height:auto;background:var(--bg);border-radius:10px;cursor:crosshair}
+#trend-graph text{font:12px var(--mono);fill:var(--mute)}
+#trend-graph .grid{stroke:var(--line)}
+#trend-graph .gap{stroke:#ffd678;stroke-width:1.75}
+#trend-graph .cursor{stroke:var(--text);stroke-width:1.3}
+#trend-graph circle{fill:var(--sea)}
+#trend-graph rect{fill:#ffd678}
+#trend-graph path{fill:none}
+#trend-graph path.observed{stroke:var(--sea);stroke-width:1.7}
+#trend-graph path.normal{stroke:#ffd678;stroke-width:1.5;stroke-dasharray:4 4}
+#trend-date{display:block;width:100%;height:44px;margin:0;padding:0;accent-color:var(--sea)}
+#detail #trend-view p{font-size:14px;margin:3px 0 12px}
+#detail #trend-view .trend-gaps{color:#ffd678}
+#trend-view summary{line-height:44px;color:var(--sea);cursor:pointer}
+#detail #trend-csv{display:block;min-height:44px;margin:12px 0 0;color:var(--sea)}

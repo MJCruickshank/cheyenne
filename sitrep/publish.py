@@ -12,6 +12,7 @@ from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
 from .products import add_products
+from .trends import load_trends
 from .store import WEEK, digest, encode, snapshot
 
 
@@ -41,7 +42,8 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('orbits.js', 'orbits.css',
+    names = ('trends.js', 'trends.css',
+            'orbits.js', 'orbits.css',
             'products.js', 'products.css',
             'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
@@ -125,11 +127,13 @@ def check_output(output):
             raise ValueError('Remove the link from the output directory.')
 
 
-def export(db, region, sources, output, now=None, *, world=False, land=None, products_dir=None):
+def export(db, region, sources, output, now=None, *, world=False, land=None, products_dir=None, trends_dir=None):
     now = int(time.time()) if now is None else now
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if trends_dir is not None:
+        data['trends'] = load_trends(trends_dir, output)
     if region.get('orbits') is True:
         from .orbits import read_orbits
         orbits = read_orbits(region)
