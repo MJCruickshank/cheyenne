@@ -29,3 +29,7 @@ The `hazards` layer shows USGS earthquake reports for seven days and NASA FIRMS 
 **Image times**
 
 The `imagery` layer shows the time and link for the latest available NASA GIBS image.
+
+**Tracks**
+
+Set `publish_tracks` to `true` to show recent positions. Repeated turns can indicate loitering.

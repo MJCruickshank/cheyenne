@@ -149,6 +149,9 @@ def connect(path):
             area TEXT PRIMARY KEY, compared INTEGER, missing TEXT);
         CREATE TABLE IF NOT EXISTS aishub_counts (
             area TEXT PRIMARY KEY, sampled INTEGER, total INTEGER, military INTEGER, law_enforcement INTEGER);
+        CREATE TABLE IF NOT EXISTS positions (
+            category TEXT, area TEXT, craft TEXT, observed INTEGER, lon REAL, lat REAL,
+            PRIMARY KEY(category, area, craft, observed)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS reviews (
             id TEXT PRIMARY KEY, revision INTEGER, status TEXT, title TEXT, reviewed INTEGER);
     """)
@@ -222,6 +225,9 @@ def review(db, key, status, title=None, now=None):
     if not row:
         raise ValueError('The event does not exist.')
     with db:
+        if status == 'hidden':
+            from .tracks import discard_positions
+            discard_positions(db, json.loads(row['record']))
         db.execute('REPLACE INTO reviews VALUES(?,?,?,?,?)',
                    (key, row['revision'], status, title, now or int(time.time())))
 
@@ -302,7 +308,9 @@ def current_reports(db, region, sources, now):
 
 
 def snapshot(db, region, sources, now):
+    from .tracks import mark_turns
     report = current_reports(db, region, sources, now)
+    mark_turns(db, region, report['events'], now)
     if region.get('aishub_counts') and 'maritime' in region['layers']:
         feed = next((s for s in report['sources'] if s['id'] == 'openwaters' and s['category'] == 'maritime'), None)
         area = scope(region, 'maritime')
