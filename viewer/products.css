@@ -1,0 +1,28 @@
+#panel:has(.products){width:min(820px,96vw);padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92dvh;overscroll-behavior:contain}
+.products h2{margin:0 0 15px;line-height:38px}
+.products label{display:grid;gap:4px;min-width:0;font:500 12px/1.3 system-ui;color:var(--mute)}
+.products select{width:100%;min-width:0;min-height:44px;padding:4px 7px;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums}
+.product-stage{position:relative;overflow:hidden;border-radius:11px;margin-top:12px;background:#04121d;isolation:isolate;line-height:0}
+.product-stage.compare{touch-action:pan-y;cursor:ew-resize}
+.product-stage img{width:100%;display:block;max-height:46dvh;object-fit:contain;pointer-events:none;user-select:none;background:#04121d}
+.product-stage .product-earlier{position:absolute;inset:0;height:100%;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.product-divider{position:absolute;top:0;bottom:0;left:var(--split);width:2px;transform:translateX(-1px);background:white;box-shadow:0 0 4px #071521}
+.product-divider:after{content:'\2039\2009\203a';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--bg);color:white;border:2px solid white;box-shadow:0 2px 6px #0005;border-radius:50%;font:600 16px/26px system-ui;width:26px;text-align:center}
+.products #product-swipe{width:100%;padding:0 2px;height:40px;margin:0;accent-color:var(--sea)}
+.product-dates,.product-actions{display:flex;align-items:center;gap:8px;margin-top:9px}
+.product-actions{flex-wrap:wrap}
+.product-dates label{flex:1}
+#detail .product-actions button,#detail .product-actions a{padding:7px 10px;min-height:44px;margin:0;border-radius:10px;font-size:14px}
+#detail .product-actions a{display:flex;align-items:center;background:var(--sea);color:#082429;text-decoration:none;font-weight:650;margin-left:auto}
+.product-position{color:var(--mute);font:13px var(--mono)}
+.product-credit,.product-note{font-size:12px;line-height:1.55;margin-top:9px;font-variant-numeric:tabular-nums}
+.product-note{color:var(--mute)}
+.product-note:empty{display:none}
+@media(max-width:600px){
+  #panel:has(.products){width:100%;padding-inline:13px}
+  .product-dates select{font-size:12px}
+}
+@media(max-width:475px){
+  .product-dates{flex-direction:column;align-items:stretch}
+  .product-dates label{display:grid;align-items:center;grid-template-columns:58px minmax(0,1fr)}
+}

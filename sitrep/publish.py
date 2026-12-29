@@ -11,6 +11,7 @@ import common
 from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
+from .products import add_products
 from .store import WEEK, digest, encode, snapshot
 
 
@@ -40,7 +41,8 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('notebook.js', 'notebook.css',
+    names = ('products.js', 'products.css',
+            'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
              'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css')
@@ -122,7 +124,7 @@ def check_output(output):
             raise ValueError('Remove the link from the output directory.')
 
 
-def export(db, region, sources, output, now=None, *, world=False, land=None):
+def export(db, region, sources, output, now=None, *, world=False, land=None, products_dir=None):
     now = int(time.time()) if now is None else now
     output = Path(output)
     check_output(output)
@@ -133,6 +135,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None):
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
     files = assets(region, land=land)
+    products = add_products(files, products_dir, data['region']['bbox'], output)
+    if products:
+        data['products'] = products
     mark_references(data, files['land.geojson'], region.get('aliases', {}))
     manifest = hashlib.sha256()
     for name in sorted(files):
