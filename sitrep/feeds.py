@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
+from . import routing
 from .regions import in_region
 
 
@@ -56,6 +57,10 @@ def sources(region):
     add("ioda", "IODA / Georgia Tech", "internet",
         "https://ioda.inetintel.cc.gatech.edu/country/" + country, 600,
         "Georgia Tech Research Corporation. Derived comparison only.")
+    if region.get("bgp") is True:
+        add("ripestat", "RIPEstat / RIPE NCC", "internet", routing.DOCS, 900,
+            "Source: RIPE NCC. RIPEstat country resource statistics.",
+            coverage="BGP routing counts from RIPE RIS. The observation time can lag behind the source check.")
     if os.environ.get("CLOUDFLARE_RADAR_TOKEN"):
         add("cloudflare", "Cloudflare Radar", "internet",
             "https://radar.cloudflare.com/outage-center", 600,
@@ -242,6 +247,8 @@ def collect(source, region, fetch, now):
         return _feed_events(source, region, fetch(source["_feed"]), now)
     if source["id"] == "ioda":
         return _ioda(region, fetch, now)
+    if source["id"] == "ripestat":
+        return routing.collect(region["country"], fetch, now)
     if source["id"] == "cloudflare":
         return _cloudflare(source, region, fetch, now)
     if source["id"] == "faa":

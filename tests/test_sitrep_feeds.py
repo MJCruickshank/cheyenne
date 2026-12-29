@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 
@@ -149,3 +149,95 @@ def test_faa_index_uses_the_selected_country_only():
     assert not read("faa", body, load_region("jamaica"))
     with pytest.raises(ValueError):
         read("faa", b"<html>Service unavailable</html>")
+
+
+def ripe_data(*ranges):
+    def at(offset):
+        return datetime.fromtimestamp(NOW + 300 * offset, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+    stats = []
+    for counts, periods in ranges:
+        timeline = [dict(starttime=at(first), endtime=at(last)) for first, last in periods]
+        stats.append(dict(v4_prefixes_ris=counts[0], v6_prefixes_ris=counts[1], asns_ris=counts[2],
+                          v4_prefixes_stats=-1, asns_stats=999, timeline=timeline))
+    return dict(status="ok", data_call_name="country-resource-stats",
+                data=dict(resource="jm", resolution="5m", query_starttime=at(-576),
+                          query_endtime=at(-12), stats=stats))
+
+
+def read_ripe(response):
+    return read("ripestat", json.dumps(response).encode(), dict(load_region("jamaica"), bgp=True))
+
+
+def test_bgp_routing():
+    region = dict(load_region("jamaica"), bgp=True, layers=["internet"])
+    source = next(s for s in feeds.sources(region) if s["id"] == "ripestat")
+    assert source["interval"] == 900 and source["category"] == "internet"
+    assert not any(s["id"] == "ripestat" for s in feeds.sources(dict(region, layers=["power"])))
+
+    def fetch(url):
+        assert url == ("https://stat.ripe.net/data/country-resource-stats/data.json"
+                       "?resource=jm&starttime=2026-07-10T17:00&resolution=5m")
+        return json.dumps(ripe_data(((100, 8, 4), [(-576, -12)]))).encode()
+
+    row, = feeds.collect(source, region, fetch, NOW + 127)
+    assert row["metric"] == "bgp_routing" and row["time"] == NOW - 3600 and row["value"] == 0
+    assert row["bgp_counts"] == row["bgp_previous"] == [100, 8, 4]
+    assert row["precision"] == "national" and row["location"] == "JM" and "geometry" not in row
+    assert "IPv4 prefixes 100, IPv6 prefixes 8, visible ASNs 4" in row["title"]
+    assert "24 hours earlier" in row["title"] and "999" not in row["title"]
+
+
+@pytest.mark.parametrize("changed", [(90, 8, 4), (100, 6, 4), (100, 8, 5)])
+def test_bgp_change_and_recovery(changed):
+    data = ripe_data(((100, 8, 4), [(-576, -22), (-18, -12)]), (changed, [(-21, -19)]))
+    summary, drop, recovery = read_ripe(data)
+    assert summary["value"] == 1
+    assert drop["metric"] == recovery["metric"] == "bgp_change"
+    assert drop["time"] == NOW - 21 * 300 and recovery["time"] == NOW - 18 * 300
+    assert " UTC" in drop["title"] and " to " in recovery["title"]
+    assert drop["status"] == recovery["status"] == "reported"
+
+
+@pytest.mark.parametrize("changed", [(91, 8, 4), (100, 7, 4), (100, 9, 4)])
+def test_bgp_small_changes(changed):
+    row, = read_ripe(ripe_data(((100, 8, 4), [(-576, -22)]), (changed, [(-21, -12)])))
+    assert row["value"] == 0
+
+
+def test_bgp_brief_changes_and_gaps():
+    stable = ((100, 8, 4), [(-576, -22), (-19, -12)])
+    row, = read_ripe(ripe_data(stable, ((80, 8, 4), [(-21, -20)])))
+    assert row["value"] == 0
+    row, = read_ripe(ripe_data(stable, ((-1, 8, 4), [(-21, -20)])))
+    assert "value" not in row
+    row, = read_ripe(ripe_data(((100, 8, 4), [(-576, -22)]), ((80, 8, 4), [(-20, -12)])))
+    assert "value" not in row
+    data = ripe_data(((100, 8, 4), [(-576, -91)]))
+    data["data"]["query_endtime"] = data["data"]["stats"][0]["timeline"][0]["endtime"]
+    row, = read_ripe(data)
+    assert "value" not in row
+
+
+def test_bgp_daily_trend_and_unstable_baseline():
+    row, = read_ripe(ripe_data(((100, 8, 4), [(-576, -50)]),
+                               ((95, 8, 4), [(-49, -30)]), ((90, 8, 4), [(-29, -12)])))
+    assert row["value"] == 1
+    row, = read_ripe(ripe_data(((100, 8, 4), [(-576, -301), (-299, -12)]), ((80, 8, 4), [(-300, -300)])))
+    assert row["value"] == 0
+
+
+def test_bgp_invalid_and_missing_observations():
+    with pytest.raises(ValueError):
+        read_ripe(ripe_data(((100, 8, 4), [(-576, -30), (-30, -12)])))
+    row, = read_ripe(ripe_data(((100, 8, 4), [(-576, -13)]), ((100, 8, False), [(-12, -12)])))
+    assert "value" not in row and row["time"] == NOW - 13 * 300
+
+
+@pytest.mark.parametrize("field, value", [("resource", "xx"), ("resolution", "1h"), ("stats", []),
+                                          ("query_endtime", "2026-07-19T13:00:00")])
+def test_bgp_invalid_source(field, value):
+    data = ripe_data(((100, 8, 4), [(-576, -12)]))
+    data["data"][field] = value
+    with pytest.raises(ValueError):
+        read_ripe(data)
