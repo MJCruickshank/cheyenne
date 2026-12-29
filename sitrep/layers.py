@@ -24,15 +24,20 @@ _AISHUB = _OPEN_WATERS + ". AISHub (https://www.aishub.net)"
 _AGENT = "CheyenneSitrep/1.0 (https://github.com/MJCruickshank/cheyenne)"
 _USGS = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson"
 _FIRMS = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
+_GIBS = "https://gibs.earthdata.nasa.gov"
+_GOES = "GOES-East_ABI_GeoColor"
+_VIIRS = "VIIRS_NOAA20_CorrectedReflectance_TrueColor"
 
 
 def sources(region):
+    west, south, east, north = region["bbox"]
     wide = region.get("wide_traffic") is True
     circles = aircraft_circles(region)
     w, s, e, n = area_for(region, "maritime")["bbox"]
     area = (e - w if e >= w else e - w + 360) * (n - s)
     limited = area > (800 if wide else 100)
     sea = "Central area only." if limited else "Full search area."
+    goes = -128 <= west < east <= -25 and -52 <= south < north <= 52
     result = [
         dict(id="adsblol", name="adsb.lol", category="aviation", url="https://www.adsb.lol/",
              interval=max(600, len(circles or []) * 360), license="adsb.lol. " + _ODBL, _circles=circles,
@@ -46,6 +51,9 @@ def sources(region):
         dict(id="firms", name="NASA FIRMS NOAA-20", category="hazards", url="https://firms.modaps.eosdis.nasa.gov/",
              interval=1200, license="NASA FIRMS. NOAA-20 VIIRS near real-time data.",
              coverage="Heat detections in the last 24 hours. Low confidence detections are excluded."),
+        dict(id="gibs", name="NASA GIBS", category="imagery", url="https://worldview.earthdata.nasa.gov/",
+             interval=600 if goes else 3600, license="NASA GIBS and NOAA.", _layer=_GOES if goes else _VIIRS,
+             coverage="GOES-East weather images." if goes else "NOAA-20 daily images.")
     ]
     if region.get("compare_aircraft") is True:
         result.insert(1, dict(result[0], max_age=adsb.SHOW_FOR))
@@ -445,6 +453,37 @@ def _fires(source, box, fetch, now):
     return out
 
 
+def _imagery(source, box, fetch, now):
+    layer = source["_layer"]
+    level = 7 if layer == _GOES else 9
+    url = (_GIBS + "/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=DescribeDomains&VERSION=1.0.0"
+           + f"&LAYER={layer}&TILEMATRIXSET=GoogleMapsCompatible_Level{level}")
+    times = re.findall(rb"(\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\dZ)?)/(\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\dZ)?)/P",
+                       fetch(url)[-2048:])
+    if not times:
+        raise ValueError("No image time in the NASA data.")
+    first, last = times[-1]
+    date = last.decode("ascii")
+    stamp = int(datetime.fromisoformat(date.rstrip("Z")).replace(tzinfo=timezone.utc).timestamp())
+    if stamp > now + 60:
+        raise ValueError("Check the satellite image time.")
+    if layer == _VIIRS and first != last and stamp >= now - now % 86400:
+        stamp -= 86400
+        date = datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()
+    title = "GOES-East satellite image" if layer == _GOES else "NOAA-20 daily satellite image"
+    out = []
+    for index, (w, s, e, n) in enumerate(_boxes(box)):
+        scale = 768 / max(e - w, n - s)
+        query = urlencode(dict(SERVICE="WMS", VERSION="1.1.1", REQUEST="GetMap", LAYERS=layer, STYLES="",
+                               SRS="EPSG:4326", BBOX=f"{w},{s},{e},{n}", WIDTH=max(1, round((e - w) * scale)),
+                               HEIGHT=max(1, round((n - s) * scale)), FORMAT="image/jpeg", TIME=date), safe=",:/")
+        image = _GIBS + "/wms/epsg4326/best/wms.cgi?" + query
+        out.append(dict(id=f"{stamp}_{index}", title=title, time=stamp, status="measured", precision="area",
+                        time_precision="minute" if layer == _GOES else "day",
+                        geometry=_point((w + e) / 2, (s + n) / 2), image=image, url=image))
+    return out
+
+
 def collect(source, region, fetch, now):
     box = region["bbox"]
     key = source["id"]
@@ -456,4 +495,6 @@ def collect(source, region, fetch, now):
         return _quakes(box, fetch)
     if key == "firms":
         return _fires(source, box, fetch, now)
+    if key == "gibs":
+        return _imagery(source, box, fetch, now)
     raise ValueError("Unknown source.")

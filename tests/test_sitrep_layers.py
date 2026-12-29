@@ -39,7 +39,7 @@ def _geo(*features):
 def test_sources_and_limits():
     total = 0
     for region in (sample_region(), load_region("jamaica")):
-        assert {s["id"] for s in sources(region)} == {"adsblol", "openwaters", "usgs", "firms"}
+        assert {s["id"] for s in sources(region)} == {"adsblol", "openwaters", "usgs", "firms", "gibs"}
         for s in sources(region):
             assert s["url"].startswith("https://") and s["license"] and s["coverage"] and s["interval"] > 0
             if s["category"] in ("maritime", "aviation"):
@@ -225,10 +225,24 @@ def test_firms():
     assert events[0]["geometry"]["coordinates"] == [-79, 22]
 
 
-@pytest.mark.parametrize("key", ["usgs", "firms", "openwaters", "adsblol"])
+@pytest.mark.parametrize("key", ["usgs", "firms", "openwaters", "gibs", "adsblol"])
 def test_reject_invalid_data(key):
     with pytest.raises(ValueError):
         _run(key, b"<html>Service error</html>")
+
+
+def test_satellite_images():
+    data = b"<Domain>2026-01-01T10:00:00Z/2026-01-03T11:40:00Z/PT10M</Domain>"
+    events, _ = _run("gibs", data)
+    assert len(events) == 1 and events[0]["time"] == NOW - 1200
+    url = urlsplit(events[0]["image"])
+    query = parse_qs(url.query)
+    assert url.hostname == "gibs.earthdata.nasa.gov" and query["LAYERS"] == ["GOES-East_ABI_GeoColor"]
+    assert query["TIME"] == ["2026-01-03T11:40:00Z"] and query["BBOX"] == ["-84,20,-75,24"]
+    zone = dict(bbox=[137, 34, 141, 37], layers=["imagery"])
+    events, _ = _run("gibs", b"<Domain>2025-01-01/2026-01-03/P1D</Domain>", zone)
+    assert events[0]["time_precision"] == "day" and "TIME=2026-01-02" in events[0]["image"]
+    assert "VIIRS_NOAA20" in events[0]["image"]
 
 
 def test_undocumented_ship_license():

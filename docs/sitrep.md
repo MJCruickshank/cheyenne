@@ -25,3 +25,7 @@ Select `aviation` for aircraft and `maritime` for ships. For private, noncommerc
 **Hazards**
 
 The `hazards` layer shows USGS earthquake reports for seven days and NASA FIRMS heat detections for 24 hours.
+
+**Image times**
+
+The `imagery` layer shows the time and link for the latest available NASA GIBS image.
