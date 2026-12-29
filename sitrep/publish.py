@@ -11,6 +11,7 @@ import common
 from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
+from .products import add_products
 from .store import WEEK, digest, encode, snapshot
 
 
@@ -41,6 +42,7 @@ def icon(size):
 
 def reader_assets():
     names = ('perspective.js', 'trends.js', 'trends.css',
+            'products.js', 'products.css',
             'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace.css', 'regional.js', 'regional.css', 'replay.js', 'replay.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
@@ -141,6 +143,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
     files = assets(region, land=land)
+    products = add_products(files, products_dir, data['region']['bbox'], output, region=region)
+    if products:
+        data['products'] = products
     mark_references(data, files['land.geojson'], region.get('aliases', {}))
     manifest = hashlib.sha256()
     for name in sorted(files):

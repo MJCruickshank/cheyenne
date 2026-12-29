@@ -81,3 +81,7 @@ Use **Search and tools** to find reports, measure distances, or export marks as 
 **Investigations**
 
 Save reports and notes in the browser. Clear them after use on a shared device.
+
+**Scene comparison**
+
+Use `--products DIR` to compare or play images by date. Put `products.json` and the images in that directory.

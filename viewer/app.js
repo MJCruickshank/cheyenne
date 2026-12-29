@@ -1,4 +1,5 @@
 import {flightLinks,anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
+import {showProducts} from './products.js';
 import {notebook} from './notebook.js';
 import {mapTools} from './map-tools.js';
 import {openBoard,openContents,readView,viewLink} from './board.js';
@@ -1226,6 +1227,12 @@ $('board').onclick = () => {
     ['journal',l('Investigation','Investigaci\u00f3n'),l('Notes and evidence','Notas y pruebas'),journal.open,
       'M5 3h15v18H5zM3 8h4m-4 8h4m3-8h6m-6 4h6m-6 4h4']
   ];
+  if (snapshot.products?.length && /^assets\/[a-f0-9]{16}\/$/.test(latest.assets)) {
+    const assetBase = new URL(latest.assets,location.href);
+    const products = snapshot.products;
+    actions.push(['products',l('Imagery','Im\u00e1genes'),products.length > 1 ? l('Compare dates','Comparar fechas') : l('View and save','Ver y guardar'),
+      () => showProducts({products,node,button,popup,assetBase}),'M3 4h18v16H3ZM3 17l6-6 4 4 3-3 5 5M15 8h1v1h-1z']);
+  }
   openBoard({node,button,popup,map,region,t,rows:currentEvents,report:selectReport,actions,
     share:() => viewLink({map,period,active,hideStale,craft:$('craft').value,category:$('category').value,
       airspace:$('map-airspace')?.checked})});
