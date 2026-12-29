@@ -117,3 +117,7 @@ The reader shows exported reports and images. Use the full board to search archi
 **Place index**
 
 Set `CHEYENNE_GAZ_COUNTRIES` to a list of two-letter country codes with commas between them. Each set uses a separate cache.
+
+**Wide regions**
+
+Set `wide_traffic` to `true` to allow up to 21 aircraft searches. Reduce the area if the grid exceeds this limit.

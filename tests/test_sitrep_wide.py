@@ -117,3 +117,23 @@ def test_credit_for_each_reporting_area():
 
     rows = collect(_source('openwaters', ZONE), ZONE, fetch, NOW)
     assert rows.aishub == (NOW, 1, 0, 1)
+
+
+@pytest.mark.parametrize('west,south', [(3, 7), (-37, -28)])
+def test_rectangular_search_cells(west, south):
+    from sitrep.regions import distance_nm
+    from sitrep.rotation import aircraft_circles
+
+    east, north = west + 31.5, south + 21
+    area = dict(ZONE, aviation_bbox=[west, south, east, north])
+    assert not aircraft_circles(dict(area, wide_traffic=False))
+    cells = aircraft_circles(area)
+    assert len(cells) == 20
+    for i, (lat, lon, radius) in enumerate(cells):
+        assert 0 < radius <= 250
+        for column in (i % 5, i % 5 + 1):
+            for row in (i // 5, i // 5 + 1):
+                x = west + column * (east - west) / 5
+                y = south + row * (north - south) / 4
+                assert distance_nm(x, y, round(lon, 4), round(lat, 4)) < radius
+    assert not aircraft_circles(dict(area, aviation_bbox=[west, south, west + 42, north]))
