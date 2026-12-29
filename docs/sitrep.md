@@ -144,6 +144,10 @@ Select **Draw area** and tap two corners, or select **Use view**. The map filter
 
 Open **Sources** to check the latest sample, coverage, and time of the next check.
 
+**Examples**
+
+Copy a profile from `regions/` to a private directory. The examples have no news feeds.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.

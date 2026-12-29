@@ -1,0 +1,11 @@
+{
+  "id": "caribbean",
+  "name": "Caribbean",
+  "country": "XC",
+  "timezone": "UTC",
+  "languages": ["en", "es"],
+  "bbox": [-90, 7, -58.5, 28],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

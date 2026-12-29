@@ -1,0 +1,13 @@
+{
+  "id": "ukraine",
+  "name": "Ukraine",
+  "country": "UA",
+  "timezone": "Europe/Kyiv",
+  "languages": ["en", "es"],
+  "bbox": [21.5, 43.5, 41, 53.1],
+  "view_bbox": [21.9, 44, 40.55, 52.7],
+  "maritime_bbox": [27, 43.5, 40.5, 47.7],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}
