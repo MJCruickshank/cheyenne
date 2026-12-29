@@ -7,13 +7,13 @@ from sitrep import layers
 from sitrep.collector import collect
 from sitrep.regions import load_region
 from test_regions import sample_region
-from sitrep.rotation import INTERVAL, searches
+from sitrep.rotation import INTERVAL, covers, searches
 from sitrep.store import check, connect, snapshot
 
 
 NOW = 1777000000
 REGION = dict(sample_region(), compare_aircraft=True, rotate_comparisons=True, wide_traffic=True,
-              include_ground=True, aviation_bbox=[-113, 16.5, -72.5, 33.55],
+              publish_last_seen=True, include_ground=True, aviation_bbox=[-113, 16.5, -72.5, 33.55],
               view_bbox=[-92.5, 16.5, -72.5, 33.55])
 
 
@@ -126,7 +126,7 @@ def test_bad_pair_does_not_create_absence(rotation, bad):
     else:
         data['adsblol'] = None if bad == 'failed' else []
     report = run(0)
-    assert not differences(report)
+    assert not differences(report) and not report['last_seen']
     assert 'compared_at' not in report and 'shared' not in report['air_check']
     assert any(r['source'] == 'adsbfi' for r in report['events'])
     if bad == 'failed':
@@ -138,6 +138,17 @@ def test_bad_pair_does_not_create_absence(rotation, bad):
         result = run(751)
         assert result['air_check']['shared'] == 1
         assert calls['adsblol'][0] == calls['adsblol'][1]
+
+
+def test_last_seen_requires_coverage(rotation):
+    run, _, region, _, _, data = rotation
+    lat, lon, _ = searches(region)[1]
+    data['adsbfi'] += [plane('aaaa09', lat, lon)]
+    run(0)
+    data['adsbfi'] = data['adsblol'] = [plane('aaaa10', lat, lon)]
+    report = run(INTERVAL)
+    assert [row['identity'] for row in report['last_seen']] == ['ICAO AAAA09']
+    assert covers(report['air_check'], report['last_seen'][0])
 
 
 def test_mode_switch_and_expiry(rotation):

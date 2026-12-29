@@ -3,7 +3,7 @@
 **Regional map**
 
 Copy `regions/jamaica.json` to `private/region.json`. Keep the Natural Earth files `ne_10m_land.zip` and `ne_10m_populated_places_simple.zip` in `.cache/sitrep/`.
-Add country, border, lake and river files from the same 1:10 million data set for more detail.
+Add country, border, lake, and river files from the same 1:10 million data set for more detail.
 
 ```sh
 python3 -m pip install 'pyshp>=2.3,<3' 'shapely>=2,<3'
@@ -33,3 +33,7 @@ The `imagery` layer shows the time and link for the latest available NASA GIBS i
 **Tracks**
 
 Set `publish_tracks` to `true` to show recent positions. Repeated turns can indicate loitering.
+
+**Last position**
+
+Set `publish_last_seen` to `true` to mark an aircraft after later checks cover its area without a new report.

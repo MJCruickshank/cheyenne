@@ -147,6 +147,8 @@ def connect(path):
             source TEXT PRIMARY KEY, area TEXT, payload TEXT);
         CREATE TABLE IF NOT EXISTS aircraft_comparison (
             area TEXT PRIMARY KEY, compared INTEGER, missing TEXT);
+        CREATE TABLE IF NOT EXISTS aircraft_last_seen (
+            craft TEXT PRIMARY KEY, area TEXT, observed INTEGER, detected INTEGER, absent INTEGER, record TEXT);
         CREATE TABLE IF NOT EXISTS aishub_counts (
             area TEXT PRIMARY KEY, sampled INTEGER, total INTEGER, military INTEGER, law_enforcement INTEGER);
         CREATE TABLE IF NOT EXISTS positions (
@@ -205,6 +207,7 @@ def failure(db, source, now, reason, retry=0):
     with db:
         if source.get('category') == 'aviation':
             db.execute('DELETE FROM aircraft_comparison')
+            db.execute('UPDATE aircraft_last_seen SET absent=NULL WHERE absent IS NOT NULL')
         if source['id'] == 'openwaters':
             db.execute('DELETE FROM aishub_counts')
         db.execute('REPLACE INTO checks VALUES(?,?,?,?,?,?,?)',
@@ -221,13 +224,21 @@ def review(db, key, status, title=None, now=None):
         raise ValueError('Check the review status.')
     if status == 'corrected' and not (title or '').strip():
         raise ValueError('Supply the corrected text.')
+    if status == 'hidden' and key.startswith(('last-adsbfi-', 'last-adsblol-')):
+        key = key.removeprefix('last-')
     row = db.execute('SELECT revision, record FROM events WHERE id=?', (key,)).fetchone()
+    if not row and status == 'hidden' and key.startswith(('adsbfi-', 'adsblol-')):
+        item = db.execute('SELECT record FROM aircraft_last_seen WHERE craft=?', (key.partition('-')[2],)).fetchone()
+        if item:
+            row = dict(record=item['record'], revision=json.loads(item['record'])['revision'])
     if not row:
         raise ValueError('The event does not exist.')
     with db:
         if status == 'hidden':
             from .tracks import discard_positions
             discard_positions(db, json.loads(row['record']))
+            if key.startswith(('adsbfi-', 'adsblol-')):
+                db.execute('DELETE FROM aircraft_last_seen WHERE craft=?', (key.partition('-')[2],))
         db.execute('REPLACE INTO reviews VALUES(?,?,?,?,?)',
                    (key, row['revision'], status, title, now or int(time.time())))
 
@@ -311,6 +322,9 @@ def snapshot(db, region, sources, now):
     from .tracks import mark_turns
     report = current_reports(db, region, sources, now)
     mark_turns(db, region, report['events'], now)
+    if region.get('publish_last_seen') and 'aviation' in region['layers']:
+        from .last_seen import markers
+        report['last_seen'] = markers(db, region, report, now)
     if region.get('aishub_counts') and 'maritime' in region['layers']:
         feed = next((s for s in report['sources'] if s['id'] == 'openwaters' and s['category'] == 'maritime'), None)
         area = scope(region, 'maritime')

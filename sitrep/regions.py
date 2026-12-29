@@ -170,8 +170,9 @@ def load_region(name, boundary=None):
         region.pop('aviation_radius_nm', None)
         region.pop('maritime_bbox', None)
         region.pop('view_bbox', None)
-    for key in ('compare_aircraft', 'bgp', 'publish_tracks', 'aishub_counts',
-                'include_ground', 'wide_traffic', 'rotate_comparisons'):
+    for key in ('compare_aircraft', 'bgp', 'publish_tracks', 'publish_last_seen', 'aishub_counts',
+                'include_ground', 'wide_traffic', 'rotate_comparisons', 'satellite', 'show_saved_traffic',
+                'compact_controls', 'orbits'):
         if type(region.get(key, False)) is not bool:
             raise ValueError('Set %s to true or false.' % key)
     if region.get('rotate_comparisons') and not region.get('compare_aircraft'):
