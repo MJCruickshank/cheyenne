@@ -109,3 +109,11 @@ Select **In view** to inspect individual points in groups. A square outline mark
 **Radar**
 
 Use `--detections FILE` with a Cheyenne GeoJSON file. The radar layer compares ship reports at image time.
+
+**Static site limits**
+
+The reader shows exported reports and images. Use the full board to search archives, analyze images and monitor live services.
+
+**Place index**
+
+Set `CHEYENNE_GAZ_COUNTRIES` to a list of two-letter country codes with commas between them. Each set uses a separate cache.
