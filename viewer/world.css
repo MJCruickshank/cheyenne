@@ -73,3 +73,13 @@
 #layers button[data-category=circling]{color:#ffda8b;text-decoration:none;opacity:1}
 #layers button[data-category=circling][aria-pressed=true]{background:#372c17}
 #rows .circling-note{background:#372c17;border-left:3px solid #ffda8b;color:#ffe6b4;padding:8px 10px}
+#area-tools{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line)}
+#area-tools button{flex:1;min-width:44px;min-height:44px;padding:4px 6px;font:500 12px var(--mono);letter-spacing:normal;white-space:nowrap;text-transform:none}
+#area-tools #area-draw{flex:1.55;color:var(--ink-hi);border-color:var(--ink)}
+#area-tools #area-draw[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
+#area-message{padding:7px 10px;color:var(--ink-hi);background:var(--panel-solid);border-bottom:1px solid var(--line);font:12px/1.35 var(--mono);text-transform:none;letter-spacing:normal}
+#area-line,#area-surface{position:absolute;inset:0;width:100%;height:100%}
+#area-line{pointer-events:none;z-index:1;fill:none;stroke:var(--amber);stroke-width:2;stroke-dasharray:6 4}
+#area-surface{z-index:7;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#area-box{position:absolute;border:2px solid var(--ink-hi);background:rgba(84,230,202,.13);box-shadow:0 0 0 200vmax rgba(0,6,12,.32);pointer-events:none}
+body.inspecting #area-line,body.inspecting #area-surface{display:none}

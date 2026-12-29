@@ -32,6 +32,8 @@
   <div id="globe"></div>
   <div id="points"></div>
   <div id="pins"></div>
+  <svg id="area-line" aria-hidden="true"><path></path></svg>
+  <div id="area-surface" hidden><div id="area-box" hidden></div></div>
   <div id="controls" hidden>
     <button id="grid" class="on" aria-pressed="true">Grid</button>
     <button id="night" class="on" aria-pressed="true">Night</button>
@@ -43,6 +45,13 @@
 </main>
 <aside id="reports" class="panel">
   <div class="panel-body" id="world-options">
+    <div id="area-tools" hidden>
+      <button id="area-draw" aria-pressed="false">Draw area</button>
+      <button id="area-view">Use view</button>
+      <button id="area-fit" hidden>Fit</button>
+      <button id="area-clear" hidden>Clear</button>
+    </div>
+    <div id="area-message" role="status" hidden></div>
     <nav id="regions" aria-label="Open a region">{links}</nav>
     <div class="panel-head"><span>Map layers</span></div>
     <div id="layers" aria-label="Map layers"></div>

@@ -1,4 +1,5 @@
 import {orbits} from './orbits.js';
+import {worldArea} from './world-area.js';
 import {cameraControls,fitFlight,projector} from './perspective.js';
 import {initGlobe, map, setGridVisible, updateNight} from './globe.js';
 import {S} from './state.js';
@@ -34,6 +35,7 @@ let loading = false, selectedFlag = '', hideStale = false;
 let currentTrack, focusLoop;
 let detailRegions = new Set();
 let satellites = [];
+const area = worldArea(host,regions,refresh);
 const orbitView = orbits({
   host,region:{center:origin},getRows:() => satellites,getMap:() => view,getObserver:() => area.center() || view?.center(),
   node:(tag,text,cls) => h(tag,cls ? {class:cls} : null,text),
@@ -138,6 +140,7 @@ function show(id, ids, detailsOnly = false) {
 }
 
 function draw() {
+  if (!currentTrack) area.draw(view);
   orbitView.draw();
   const w = host.clientWidth, height = host.clientHeight;
   const visible = ([x,y]) => x >= 0 && x <= w && y >= 0 && y <= height;
@@ -165,6 +168,7 @@ function draw() {
   const maxY = $('#attribution').offsetTop - 30;
   const offsets = [[0,-53],[50,-42],[-50,-42],[0,53],[53,0],[-53,0],[50,45],[-50,45]];
   for (const region of regions) {
+    if (!area.contains(region.center)) continue;
     const p = view.project(region.center);
     if (!visible(p) || minY > maxY || w < 46) continue;
     const [x,y] = p;
@@ -252,6 +256,7 @@ function refresh() {
       if (!old || old.time < row.time) items.set(row.identity,{...row,region,provider,category:'lastSeen'});
     }
   }
+  const available = area.filter([...items.values()]);
   const choice = craft.value;
   const matching = available.filter(row => craftMatches(row,choice));
   const included = row => !hideStale || !row.stale;
@@ -361,6 +366,7 @@ async function load(region) {
     if (changed) {
       const data = await read(url + latest.snapshot);
       if (data.version !== 1 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error();
+      region.bounds = data.region?.bbox;
       region.comparedAt = data.compared_at;
       region.showSavedTraffic = data.region?.show_saved_traffic === true;
       region.reports = data.events.concat(data.ground || []);
@@ -431,6 +437,7 @@ function flat(land) {
   observer.observe(svg);
   return {
     center:() => center,project:([x,y]) => [dx + x*scale,dy - y*scale],paint,
+    unproject:([x,y]) => [clamp((x-dx)/scale,-180,180),clamp((dy-y)/scale,-90,90)],
     save:() => {saved = {center,zoom};},
     restore() {
       if (saved) ({center,zoom} = saved);
@@ -484,6 +491,12 @@ async function globe(land, signal) {
       fitFlight(map,frame,currentTrack);
     },
     camera,
+    bounds:() => map.getBounds().toArray(),
+    unproject(xy) {
+      const p = map.unproject(xy);
+      const q = map.project(p);
+      return Math.hypot(q.x-xy[0],q.y-xy[1]) <= 2 ? p.toArray() : null;
+    },
     center:() => map.getCenter().toArray(),project:projector(map),
     paint:() => {setGridVisible(grid);S.showNight = night;updateNight(Date.now());draw();},
     zoomRatio:() => 2 ** (map.getZoom()-initialZoom()),
@@ -524,6 +537,7 @@ async function start() {
       button.classList.add('on');
       button.setAttribute('aria-pressed','true');
     }
+    area.clear();
     view.reset();
     refresh();
     view.paint();

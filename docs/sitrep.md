@@ -136,6 +136,10 @@ Use the region ID as the name of a TLE, GP JSON, or OMM CSV file. For updates, s
 
 Use the map center to find satellites above the horizon. A satellite can be too dim to see.
 
+**Area selection**
+
+Select **Draw area** and tap two corners, or select **Use view**. The map filters published reports only.
+
 **Static transfer**
 
 Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a trusted SSH host. Use cron for scheduled transfers. Require a password on the server.
