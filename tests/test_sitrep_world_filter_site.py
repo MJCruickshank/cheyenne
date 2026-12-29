@@ -65,6 +65,7 @@ def test_world_craft_filter(site, monkeypatch, suffix):
         counts(1, 1, 0, 0)
         craft.select_option('military')
         counts(0, 1, 1, 0)
+        api.expect(page.locator('#map .vehicle.with-military svg').first).to_have_css('border-radius', '5px')
         craft.select_option('unknown')
         counts(1, 0, 0, 0)
         api.expect(page.locator('#map .vehicle')).to_have_attribute('data-kind', 'unknown')

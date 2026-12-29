@@ -52,3 +52,31 @@ def test_board_search_and_link(site, suffix):
         api.expect(page.locator('#craft')).to_have_value('all')
         assert not errors
         browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('suffix', ['?simple', ''])
+def test_contents_follow_map(site, suffix):
+    api = pytest.importorskip('playwright.sync_api')
+    errors = []
+    with api.sync_playwright() as pw:
+        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+        page = compact_page(browser, *site, suffix, errors)
+        military = page.locator('#map .vehicle.with-military')
+        api.expect(military).to_have_count(1)
+        contents = page.locator('#contents')
+        for choice, count in [('all', 3), ('civilian', 1)]:
+            page.locator('#craft').select_option(choice)
+            page.locator('#board').tap()
+            page.locator('#in-view').tap()
+            api.expect(contents.locator('[data-category=aviation]')).to_have_count(count)
+            api.expect(contents.locator('[data-category=maritime]')).to_have_count(1)
+            page.locator('#contents-filter').select_option(label='Ships (1)')
+            api.expect(contents.locator('.row')).to_have_count(1)
+            page.locator('#close').tap()
+        api.expect(military).to_have_count(0)
+        page.locator('#board').tap()
+        page.locator('#map-key').tap()
+        api.expect(page.locator('.board-key')).to_contain_text('military')
+        assert not errors
+        browser.close()

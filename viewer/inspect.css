@@ -59,3 +59,5 @@ body.inspecting #credits,body.inspecting #attribution{z-index:3}
   .track-actions{margin-top:5px}
   .track-actions button{min-height:36px}
 }
+#map .vehicle.with-military svg{border-radius:5px;border:2px solid #ffc08b;background:#141e2a;padding:1px}
+#map .vehicle.with-military.stale svg{border-style:dashed}
