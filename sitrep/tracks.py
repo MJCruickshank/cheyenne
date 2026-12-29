@@ -57,9 +57,31 @@ def save_positions(db, region, events, now):
         for category, window in WINDOW.items():
             db.execute('DELETE FROM positions WHERE category=? AND (area!=? OR observed<? OR observed>?)',
                        (category, areas.get(category, ''), now - window, now))
-        db.executemany('INSERT OR REPLACE INTO positions VALUES(?,?,?,?,?,?)', (
-            (category, area, key, row['time'], *row['geometry']['coordinates'])
-            for category, area in areas.items() for key, row in _active(events, category, now).items()))
+        for category, area in areas.items():
+            active = _active(events, category, now)
+            db.executemany('INSERT OR REPLACE INTO positions VALUES(?,?,?,?,?,?)', (
+                (category, area, key, row['time'], *row['geometry']['coordinates'])
+                for key, row in active.items()))
+            if category == 'aviation':
+                db.executemany('INSERT INTO aircraft_altitudes VALUES(?,?,?,?)', (
+                    (area, key, row['time'], row['altitude_ft'])
+                    for key, row in active.items() if row.get('altitude_ft') is not None and not row.get('ground')))
+
+
+def track_points(row, samples, publish):
+    track = [[p['observed'], p['lon'], p['lat']] for p in samples]
+    if not track or track[-1] != [row['time'], *row['geometry']['coordinates']]:
+        return []
+    if not publish:
+        return track
+    track = _segment(row['category'], track)
+    if len(track) >= 2:
+        row['track'] = track
+        if row['category'] == 'aviation':
+            heights = [p['altitude_ft'] for p in samples[-len(track):]]
+            if any(height is not None for height in heights):
+                row['track_altitudes_ft'] = heights
+    return track
 
 
 def mark_turns(db, region, events, now):
@@ -68,19 +90,14 @@ def mark_turns(db, region, events, now):
         if not active:
             continue
         tracks = defaultdict(list)
-        for key, stamp, lon, lat in db.execute(
-                'SELECT craft, observed, lon, lat FROM positions WHERE category=? AND area=? '
+        for point in db.execute(
+                'SELECT craft, observed, lon, lat, altitude_ft FROM track_points WHERE category=? AND area=? '
                 'AND observed BETWEEN ? AND ? ORDER BY craft, observed', (category, area, now - WINDOW[category], now)):
-            if key in active:
-                tracks[key].append([stamp, lon, lat])
-        for key, track in tracks.items():
+            if point['craft'] in active:
+                tracks[point['craft']].append(point)
+        for key, samples in tracks.items():
             row = active[key]
-            if track[-1] != [row['time'], *row['geometry']['coordinates']]:
-                continue
-            if region.get('publish_tracks') is True:
-                track = _segment(category, track)
-                if len(track) >= 2:
-                    row['track'] = track
+            track = track_points(row, samples, region.get('publish_tracks') is True)
             result = detect(category, track)
             if result:
                 row['circling'] = dict(result, expires=row['time'] + FRESH[category])

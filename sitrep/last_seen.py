@@ -6,6 +6,7 @@ from .comparison import samples_for
 from .layers import AIR_FEEDS, paired_at
 from .rotation import covers
 from .store import digest, encode, scope
+from .tracks import WINDOW, _craft, track_points
 
 
 LIFETIME = 15 * 60
@@ -99,5 +100,11 @@ def markers(db, region, report, now):
         row.update(id='last-' + row['id'], last_seen=row['time'], absent_at=absent,
                    expires=min(row['time'] + LIFETIME, until), checked_feeds=list(feeds))
         row.setdefault('feeds', [row['source']])
+        if region.get('publish_tracks'):
+            points = db.execute("SELECT observed, lon, lat, altitude_ft FROM track_points "
+                                "WHERE category='aviation' AND area=? AND craft=? "
+                                "AND observed BETWEEN ? AND ? ORDER BY observed",
+                                (scope(region), _craft(row), now - WINDOW['aviation'], row['time']))
+            track_points(row, points.fetchall(), True)
         pins.append(row)
     return pins

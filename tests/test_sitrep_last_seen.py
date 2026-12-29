@@ -63,8 +63,11 @@ def test_confirmed_absence(scans):
     assert pin['checked_feeds'] == ['adsbfi', 'adsblol']
     assert pin['geometry']['coordinates'] == [-79.02, 22]
     assert pin['track'] == [[NOW - 1, -79, 22], [NOW + 39, -79.02, 22]]
+    assert pin['track_altitudes_ft'] == [12000, 12000]
     assert 'missing_feed' not in pin and 'circling' not in pin
     assert run(250)['last_seen'][0]['absent_at'] == pin['absent_at']
+    hidden = run(250, False, dict(region, publish_tracks=False))['last_seen'][0]
+    assert {'track', 'track_altitudes_ft'}.isdisjoint(hidden)
     assert not run(250, False, dict(region, aviation_bbox=region['bbox']))['last_seen']
     assert 'last_seen' not in run(250, False, dict(region, publish_last_seen=False))
     records['adsbfi'].append(PLANE)

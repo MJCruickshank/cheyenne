@@ -1,4 +1,5 @@
 import math
+import sqlite3
 import urllib.error
 
 import pytest
@@ -367,15 +368,18 @@ def test_aircraft_comparison_hidden(database, air_checks):
 def test_track_after_aircraft_comparison(database, air_checks):
     feeds, run = air_checks
     area = dict(REGION, publish_tracks=True, compare_aircraft=True)
+    feeds['adsbfi'][0].update(alt_baro=12000, alt_geom=11900)
     _, rows = run(0, area)
     assert all('track' not in row for row in rows.values())
-    feeds['adsbfi'][0]['lon'] = -79.01
+    feeds['adsbfi'][0].update(lon=-79.01, alt_baro=None, alt_geom=12500)
     feeds['adsbfi'][1].update(lon=-79.03, dbFlags=8)
     _, rows = run(40, area)
     shared = rows['ICAO AAAA01']
     assert shared['track'] == [[NOW - 1, -79, 22], [NOW + 39, -79.01, 22]]
+    assert shared['track_altitudes_ft'] == [12000, 12500]
     assert 'ICAO AAAA02' not in rows and 'track' not in rows['ICAO AAAA03']
     review(database, shared['id'], 'hidden', now=NOW + 41)
+    assert database.execute('SELECT count(*) FROM aircraft_altitudes').fetchone()[0] == 0
     _, rows = run(80, area)
     assert 'ICAO AAAA01' not in rows
     review(database, shared['id'], 'reported', now=NOW + 81)
@@ -419,7 +423,7 @@ def test_vessel_details_and_coverage(database):
 @pytest.mark.parametrize('category, interval, radius, expiry', [('aviation', 35, .02, 100), ('maritime', 75, .003, 360)])
 def test_turn_history(database, category, interval, radius, expiry):
     source = dict(SOURCE, category=category, interval=interval, max_age=1800)
-    item = dict(ITEM, metric='transport', precision='point', identity='One', classification='unknown')
+    item = dict(ITEM, metric='transport', precision='point', identity='One', classification='unknown', altitude_ft=0)
 
     def worker(source, region, fetch, now):
         angle = (now - NOW) * math.pi / (4 * interval)
@@ -435,12 +439,16 @@ def test_turn_history(database, category, interval, radius, expiry):
     assert event['circling']['direction'] == 'counterclockwise'
     assert event['circling']['samples'] >= 7 and event['circling']['end'] == stamp
     assert event['circling']['expires'] == stamp + expiry
-    assert 'positions' not in event and 'track' not in event
+    assert {'positions', 'track', 'track_altitudes_ft'}.isdisjoint(event)
     enabled = dict(REGION, publish_tracks=True)
     published = snapshot(database, enabled, [source], stamp)['events'][0]
     track = published['track']
     assert [point[0] for point in track] == [NOW + i * interval for i in range(9)]
     assert track[-1] == [stamp, *event['geometry']['coordinates']]
+    if category == 'aviation':
+        assert published['track_altitudes_ft'] == [0] * len(track)
+    else:
+        assert 'track_altitudes_ft' not in published
     turn = published['circling']
     assert turn == event['circling'] and track[-turn['samples']][0] == turn['start']
     changed = dict(enabled, **{category + '_bbox': [-81, 21, -79, 23]})
@@ -449,7 +457,64 @@ def test_turn_history(database, category, interval, radius, expiry):
     assert all({'circling', 'track'}.isdisjoint(row) for row in expired)
     collect(database, REGION, [(source, worker)], stamp + 7300)
     assert database.execute('SELECT count(*) FROM positions').fetchone()[0] == 1
+    assert database.execute('SELECT count(*) FROM aircraft_altitudes').fetchone()[0] == (category == 'aviation')
     assert 'circling' not in snapshot(database, REGION, [source], stamp + 7300)['events'][0]
+
+
+def test_track_altitude_gaps(database):
+    region = dict(REGION, publish_tracks=True, include_ground=True)
+    source = dict(SOURCE, category='aviation', interval=30)
+    item = dict(ITEM, metric='transport', precision='point', identity='One', track_altitudes_ft=[123])
+
+    def update(offset, altitude, lon=-80):
+        point = dict(type='Point', coordinates=[lon, 22])
+        record = dict(item, geometry=point, time=NOW + offset, altitude_ft=altitude)
+        ground = dict(record, id='other', identity='Two', ground=True)
+        collect(database, region, [(source, lambda *args: [record, ground])], NOW + offset)
+        report = snapshot(database, region, [source], NOW + offset)
+        assert 'track_altitudes_ft' not in report['ground'][0]
+        return report['events'][0]
+
+    assert 'track_altitudes_ft' not in update(0, None)
+    assert 'track_altitudes_ft' not in update(30, True)
+    assert update(60, 300)['track_altitudes_ft'] == [None, None, 300]
+    assert update(90, 100001)['track_altitudes_ft'] == [None, None, 300, None]
+    assert 'track_altitudes_ft' not in update(240, -100)
+    row = update(270, 0)
+    assert row['track'] == [[NOW + 240, -80, 22], [NOW + 270, -80, 22]]
+    assert row['track_altitudes_ft'] == [-100, 0]
+    assert 'track_altitudes_ft' not in update(300, 900, -79)
+    assert update(330, None, -79)['track_altitudes_ft'] == [900, None]
+    assert database.execute('SELECT count(*) FROM aircraft_altitudes').fetchone()[0] == 4
+
+
+def test_legacy_positions(tmp_path):
+    from sitrep.store import scope
+    from sitrep.tracks import _craft, mark_turns, save_positions
+
+    path = tmp_path / 'old.db'
+    region = dict(REGION, publish_tracks=True)
+    row = dict(category='aviation', metric='transport', identity='One', time=NOW, altitude_ft=800,
+               geometry=dict(type='Point', coordinates=[-80, 22]))
+    key = ('aviation', scope(region), _craft(row))
+    legacy = sqlite3.connect(path)
+    with legacy:
+        legacy.execute('CREATE TABLE positions (category TEXT, area TEXT, craft TEXT, observed INTEGER, '
+                       'lon REAL, lat REAL, PRIMARY KEY(category, area, craft, observed)) WITHOUT ROWID')
+        legacy.execute('INSERT INTO positions VALUES(?,?,?,?,?,?)', (*key, NOW - 30, -80.01, 22))
+    legacy.close()
+    db = connect(path)
+    try:
+        save_positions(db, region, [row], NOW)
+        mark_turns(db, region, [row], NOW)
+        assert row['track'] == [[NOW - 30, -80.01, 22], [NOW, -80, 22]]
+        assert row['track_altitudes_ft'] == [None, 800]
+        with db:
+            db.execute('INSERT OR REPLACE INTO positions VALUES(?,?,?,?,?,?)', (*key, NOW, -80.02, 22))
+        assert db.execute('SELECT count(*) FROM positions').fetchone()[0] == 2
+        assert db.execute('SELECT count(*) FROM aircraft_altitudes').fetchone()[0] == 0
+    finally:
+        db.close()
 
 
 @pytest.mark.parametrize('category, gap', [('aviation', 100), ('maritime', 360)])

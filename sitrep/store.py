@@ -153,6 +153,20 @@ def connect(path):
         CREATE TABLE IF NOT EXISTS positions (
             category TEXT, area TEXT, craft TEXT, observed INTEGER, lon REAL, lat REAL,
             PRIMARY KEY(category, area, craft, observed)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS aircraft_altitudes (
+            area TEXT, craft TEXT, observed INTEGER, altitude_ft INTEGER NOT NULL,
+            PRIMARY KEY(area, craft, observed)) WITHOUT ROWID;
+        CREATE TRIGGER IF NOT EXISTS remove_altitude AFTER DELETE ON positions
+        WHEN OLD.category='aviation' BEGIN
+            DELETE FROM aircraft_altitudes WHERE area=OLD.area AND craft=OLD.craft AND observed=OLD.observed;
+        END;
+        CREATE TRIGGER IF NOT EXISTS reset_altitude AFTER INSERT ON positions
+        WHEN NEW.category='aviation' BEGIN
+            DELETE FROM aircraft_altitudes WHERE area=NEW.area AND craft=NEW.craft AND observed=NEW.observed;
+        END;
+        CREATE VIEW IF NOT EXISTS track_points AS
+            SELECT p.*, a.altitude_ft FROM positions p LEFT JOIN aircraft_altitudes a
+            ON p.category='aviation' AND p.area=a.area AND p.craft=a.craft AND p.observed=a.observed;
         CREATE TABLE IF NOT EXISTS reviews (
             id TEXT PRIMARY KEY, revision INTEGER, status TEXT, title TEXT, reviewed INTEGER);
     """)
