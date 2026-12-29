@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1823">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="@ASSETS@icon-180.png">
+<link rel="icon" href="@ASSETS@icon-192.png">
+<link rel="stylesheet" href="@ASSETS@app.css">
+<link rel="stylesheet" href="@ASSETS@inspect.css">
+<link rel="stylesheet" href="@ASSETS@nearby.css">
+<title>Cheyenne</title>
+</head>
+<body>
+<header>
+  <a id="world" href="../" @WORLD@><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span data-t="world">World</span></a>
+  <img src="@ASSETS@icon-180.png" alt="" width="34" height="34">
+  <strong>Cheyenne</strong><span id="region"></span>
+  <button id="area" hidden aria-controls="map" aria-pressed="false" data-t="fullArea">Full area</button>
+  <button id="health"><i></i><span id="checked"></span><time id="report-time"></time></button>
+  <button id="sources" data-t="sources">Sources</button>
+</header>
+<div id="alert" role="status" hidden></div>
+<main class="expanded" hidden>
+  <section id="workspace">
+    <div id="map"></div>
+    <div id="tools">
+      <button id="layers" aria-controls="legend" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span data-t="layers">Layers</span></button>
+      <button id="fit" data-t="fit">Reset view</button>
+      <select id="craft" aria-label="Craft filter" hidden>
+        <option value="all" data-t="allCraft">All craft</option>
+        <option value="exclude" data-t="excludeCivilian">Exclude civilian</option>
+        <option value="civilian" data-t="civilianOnly">Civilian only</option>
+        <option value="military" data-t="militaryOnly">Military only</option>
+        <option value="unknown" data-t="unknownOnly">Unknown only</option>
+      </select>
+      <button id="expand" aria-controls="workspace events" aria-pressed="true">Show list</button>
+    </div>
+    <div id="legend" hidden>
+      <div id="layer-list"></div>
+      <button id="lang" lang="es">Espa&#241;ol</button>
+    </div>
+    <div id="facts"><button id="turns" hidden aria-pressed="false"><span data-t="circling">Loitering</span><b>--</b></button></div>
+    <div id="credits">
+      <div id="air-update" hidden></div>
+      <div id="sea-update" hidden></div>
+    </div>
+    <div id="scale">
+      <div class="line">
+        <b id="period-label" data-t="period">Time range</b><span id="range"></span>
+        <div id="periods" role="group" aria-labelledby="period-label">
+          <button id="week" value="week">7 d</button>
+          <button id="day" value="day">24 h</button>
+          <button value="12">12 h</button>
+          <button value="6">6 h</button>
+          <button value="3">3 h</button>
+          <button value="2">2 h</button>
+          <button value="1">1 h</button>
+        </div>
+      </div>
+      <div id="days"></div>
+    </div>
+  </section>
+  <aside id="events" hidden>
+    <div class="asidehead">
+      <div id="brief" hidden></div>
+      <div class="tabs"><h1 data-t="events">Event feed</h1><button id="all" data-t="all">All events</button><span id="count"></span><button id="new" data-t="since">Since last visit</button><button id="text" data-t="text">Text view</button></div>
+      <div class="inputs"><input id="query" type="search" aria-label="Search" placeholder="Search reports"><select id="category" aria-label="Layer"></select></div>
+      <div id="summary" hidden></div>
+    </div>
+    <div id="feed"></div>
+  </aside>
+</main>
+<p id="loading" role="status">Loading the latest report...</p>
+<dialog id="panel">
+  <form method="dialog"><button id="close" aria-label="Close">&#215;</button></form>
+  <div id="detail"></div>
+</dialog>
+<script type="module" src="@ASSETS@app.js"></script>
+</body>
+</html>
