@@ -1,4 +1,4 @@
-import {anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,trafficType,turnText,unclassified} from './traffic.js';
+import {anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
 import {tr} from './i18n.js';
 import {airspace} from './airspace.js';
 import {inspector} from './inspect.js';
@@ -21,6 +21,9 @@ const t = name => tr(name,lang);
 const since = Number(get('visited'));
 let latest, snapshot, region, sources, map, active, picked = '', offline = false, busy = false;
 let trafficFilter = '', trafficDeadline = Infinity;
+const staleSources = new Set();
+const trafficGroups = new Map();
+let refreshError = '', lastPoll = 0;
 let wasExpanded = false, currentEvents = [];
 let listData, listScroll = 0;
 let locations = [], extraLayers = [];
@@ -109,6 +112,7 @@ function tag(row) {
   el.style.setProperty('--color',colors[row.category]);
   el.append(node('i'), t(row.category), node('span', row.metric === 'location' ? t('reference') :
     stamp(row.time,row.time_precision === 'day'),'time'));
+  if (row.stale) el.insertBefore(node('b',t('staleTraffic'),'stale-tag'),el.lastChild);
   if (row.missing_feed) el.insertBefore(node('b','! ' + t('difference'),'anomaly-tag'),el.lastChild);
   if (unclassified(row)) el.insertBefore(node('b','? ' + t('unknown'),'unknown-tag'),el.lastChild);
   if (circling(row)) el.insertBefore(node('b','\u21bb ' + t('circling'),'turn-tag'),el.lastChild);
@@ -169,6 +173,7 @@ function showEvent(id) {
   if (row.geometry && row.precision === 'point') facts.push(row.geometry.coordinates.slice().reverse().join(', '));
   detail.append(node('p',facts.filter(Boolean).join(' / ')));
   if (row.metric === 'transport') {
+    if (row.stale) detail.append(node('p',staleText(row),'notice-warning'));
     if (row.last_seen) detail.append(node('p',lastText(row),'track-last'),node('p',t('lostNote'),'mini'));
     if (unclassified(row)) detail.append(node('p','? ' + t('unclassified') + ' / ' + t('unknownNote'),'unknown-note'));
     if (!textOnly && !row.track) detail.append(node('p',t('noTrack'),'mini'));
@@ -240,6 +245,57 @@ function showEvent(id) {
 }
 function overdue(s) {
   return !s.success || s.error || now() - s.success > (s.max_age || s.interval * 2 + 120);
+}
+function availableSource(s) {
+  return !overdue(s) || staleSources.has(s.id);
+}
+function trafficRows(rows,clock) {
+  const result = [];
+  for (const row of rows) {
+    if (row.metric !== 'transport' || (offline && !region.show_saved_traffic)) {
+      result.push(row);
+      continue;
+    }
+    const position = trafficPosition(row,sources.get(row.source),clock,region.show_saved_traffic,refreshError);
+    if (!position) continue;
+    if (position.stale) staleSources.add(row.source);
+    result.push(position);
+  }
+  return result;
+}
+function groupSummary(group) {
+  return t('currentPositions') + ' ' + group.current + ' / ' + t('staleTraffic') + ' ' + group.old;
+}
+function trafficStatus(events,ground) {
+  trafficGroups.clear();
+  const banner = $('saved-traffic');
+  banner.hidden = true;
+  if (!region.show_saved_traffic) return;
+  for (const row of [...events,...ground]) {
+    if (row.metric !== 'transport') continue;
+    const key = row.category;
+    if (!trafficGroups.has(key)) trafficGroups.set(key,{current:0,old:0,last:0});
+    const group = trafficGroups.get(key);
+    if (row.stale) {
+      group.old++;
+      group.last = Math.max(group.last,row.time);
+    } else group.current++;
+  }
+  const limited = refreshError === '429' || snapshot.sources.some(s => s.error === 'HTTP 429' && ['aviation','maritime'].includes(s.category)) ||
+    snapshot.air_check?.error === 'HTTP 429';
+  const shown = [...trafficGroups].filter(([key]) => active.has(key));
+  const expired = shown.filter(([,group]) => !group.current);
+  if (!expired.length && !limited) return;
+  const last = Math.max(0,...expired.map(([,group]) => group.last));
+  const date = last ? new Date(last*1000).toISOString() : '';
+  const message = expired.length > 1 && expired.length === shown.length ? t('staleReports') :
+    expired.map(([key]) => t(key)).join(', ') + ' / ' + t('staleTraffic');
+  banner.querySelector('span').textContent = [last && message,limited && t('rateLimit') + ' (429)'].filter(Boolean).join(' / ');
+  const time = banner.querySelector('time');
+  time.dateTime = date;
+  time.textContent = date && date.slice(0,16).replace('T',' ') + ' UTC';
+  banner.title = t('sources');
+  banner.hidden = false;
 }
 function lateSource(s) {
   const check = snapshot.air_check;
@@ -345,6 +401,15 @@ function checkSummary(check) {
 }
 function showSources() {
   const items = [node('h2',t('sources')),node('p',region.timezone)];
+  if (trafficGroups.size) {
+    const box = node('section',undefined,'traffic-status');
+    box.append(node('h3',t('regionalPositions')));
+    for (const [key,group] of trafficGroups) {
+      box.append(node('p',t(key) + ' / ' + groupSummary(group)));
+    }
+    items.push(box);
+  }
+  if (refreshError) items.push(node('p',t('stale') + ' / ' + (refreshError === '429' ? t('rateLimit') + ' (429)' : t('error')),'notice-warning'));
   if (snapshot.airspace) items.push(button(t('airspace'),air.list),air.credits('airspace'));
   if (snapshot.position_quality) {
     const q = snapshot.position_quality;
@@ -378,7 +443,7 @@ function showSources() {
   popup(...items);
 }
 function updateHealth() {
-  const missing = snapshot.sources.some(lateSource) || air.stale();
+  const missing = refreshError || snapshot.sources.some(lateSource) || air.stale();
   $('health').style.setProperty('--color',missing || offline ? 'var(--amber)' : 'var(--sea)');
   $('checked').textContent = t(offline ? 'offline' : missing ? 'stale' : 'updated') + ' ' + stamp(latest.generated);
   $('report-time').textContent = local(latest.generated,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -516,7 +581,7 @@ function choose(cat,kind = '') {
   render();
 }
 function periodRows(row) {
-  if (period === 'week') return true;
+  if (period === 'week' || (row.stale && period === 'day')) return true;
   const hours = period === 'day' ? 24 : period;
   if (typeof hours === 'number') return row.time >= latest.generated - hours*3600;
   return local(row.time,{day:'numeric',month:'numeric'}) === period;
@@ -564,11 +629,13 @@ function drawFacts(items,events) {
   const fires = items.filter(r => r.metric === 'fire_power').length;
   function transport(cat,id,kinds) {
     const feeds = snapshot.sources.filter(s => s.category === cat);
-    const fresh = feeds.filter(s => !overdue(s));
-    const time = Math.max(...fresh.map(s => s.success));
+    const available = feeds.filter(availableSource);
+    const time = Math.max(...available.map(s => s.success));
     const reports = events.filter(r => r.category === cat);
     const unknown = reports.filter(r => r.classification === 'unknown').length;
-    const note = fresh.length ? t('sample') + ' / ' + stamp(time) :
+    const group = trafficGroups.get(cat);
+    const note = group?.old ? t('regionalPositions') + ' / ' + groupSummary(group) :
+      available.length ? t('sample') + ' / ' + stamp(time) :
       t(feeds.some(s => s.success) ? 'stale':'none');
     const credit = $(id);
     credit.hidden = !feeds.length;
@@ -595,7 +662,7 @@ function drawFacts(items,events) {
       control.setAttribute('aria-label',control.title);
       credit.append(control);
     }
-    if (fresh.length) {
+    if (available.length) {
       function tally(key,label,initial) {
         const text = node('span',initial + ' ' + label);
         credit.append(text);
@@ -609,11 +676,11 @@ function drawFacts(items,events) {
       credit.append(node('time',local(time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})));
     } else credit.append(node('span',note));
     credit.title = t('inView') + ' / ' + note + ' / ' + region.timezone;
-    add(cat,cat === 'aviation' ? 'airTotal' : 'maritime',fresh.length ? String(reports.length) : '--',
+    add(cat,cat === 'aviation' ? 'airTotal' : 'maritime',available.length ? String(reports.length) : '--',
       note,cat === 'aviation' ? 'air-total' : 'total');
     for (const kind of kinds) {
       const count = reports.filter(r => r.classification === kind).length;
-      add(cat,kind,fresh.length ? String(count) : '--',note,kind);
+      add(cat,kind,available.length ? String(count) : '--',note,kind);
     }
     return reports;
   }
@@ -626,8 +693,8 @@ function drawFacts(items,events) {
   turns.hidden = !traffic;
   box.append(turns);
   if (traffic) {
-    const live = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
-    add('','anomaly',live ? String(events.filter(anomaly).length) : '--',t('anomalyHint'),'anomaly');
+    const available = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && availableSource(s));
+    add('','anomaly',available ? String(events.filter(anomaly).length) : '--',t('anomalyHint'),'anomaly');
   }
   transport('aviation','air-update',['civilian','military','unknown']);
   transport('maritime','sea-update',['civilian','military','unknown']);
@@ -656,7 +723,7 @@ function drawFacts(items,events) {
     const reports = items.filter(r => kind ? trafficType(r) === kind : r.category === cat);
     const total = node('b',reports.length);
     if (kind) {
-      const current = snapshot.sources.some(s => s.category === cat && !overdue(s));
+      const current = snapshot.sources.some(s => s.category === cat && availableSource(s));
       counters.push(counts => {
         const value = current ? String(counts[kind] || 0) : '--';
         if (total.textContent !== value) total.textContent = value;
@@ -678,7 +745,7 @@ function drawFacts(items,events) {
   brief.hidden = !brief.children.length;
   turns.setAttribute('aria-pressed',String(trafficFilter === 'circling'));
   turns.title = t('circling') + ' / ' + t('inView');
-  const available = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
+  const available = snapshot.sources.some(s => ['aviation','maritime'].includes(s.category) && availableSource(s));
   const showTurns = counts => {
     const value = available ? String(counts.circling || 0) : '--';
     const total = turns.querySelector('b');
@@ -688,7 +755,7 @@ function drawFacts(items,events) {
   counters.push(showTurns);
   showTurns({circling:craft.filter(circling).length});
   updateCounts = (locate,visible) => {
-    air.view(visible);
+    air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
     for (const update of counters) update(counts);
   };
@@ -724,19 +791,16 @@ function drawDays(events) {
   }
 }
 function render() {
-  if (!snapshot) return;
+  if (!snapshot || authDenied) return;
   const query = $('query').value.toLowerCase().trim();
   const clock = now();
-  const events = snapshot.events.filter(row =>
-    row.metric !== 'transport' || offline || (!overdue(sources.get(row.source)) &&
-      clock - row.time <= (sources.get(row.source).max_age || Infinity)));
+  staleSources.clear();
+  const events = trafficRows(snapshot.events,clock);
   const matches = events.filter(row => onlyNew ? row.changed > since : periodRows(row));
   const pins = (snapshot.last_seen || []).filter(r => r.expires > clock)
     .map(r => ({...r,category:'lastSeen'}));
-  const ground = (snapshot.ground || []).filter(r => {
-    const source = sources.get(r.source);
-    return source && !overdue(source) && clock - r.time <= source.max_age;
-  });
+  const ground = trafficRows(snapshot.ground || [],clock);
+  trafficStatus(events,ground);
   const choice = $('craft').value;
   const include = row => craftMatches(row,choice);
   currentEvents = [...events,...locations,...pins,...ground].filter(include);
@@ -744,7 +808,6 @@ function render() {
   const traffic = snapshot.sources.filter(s => ['aviation','maritime'].includes(s.category) && !overdue(s));
   trafficDeadline = Math.min(...traffic.map(s => s.success + (s.max_age || 2 * s.interval + 120)));
   for (const pin of pins) trafficDeadline = Math.min(trafficDeadline,pin.expires-1);
-  for (const row of ground) trafficDeadline = Math.min(trafficDeadline,row.time + sources.get(row.source).max_age);
   const extra = extraShips();
   if (extra) trafficDeadline = Math.min(trafficDeadline,extra.expires-1);
   const routing = sources.get('ripestat');
@@ -753,9 +816,9 @@ function render() {
     const report = events.find(r => r.source === 'ripestat' && r.metric === 'bgp_routing');
     if (report && report.time + 21600 >= clock) trafficDeadline = Math.min(trafficDeadline,report.time + 21600);
   }
-  for (const row of events) {
-    const limit = sources.get(row.source).max_age;
-    if (limit) trafficDeadline = Math.min(trafficDeadline,row.time + limit);
+  for (const row of [...events,...ground]) {
+    const limit = !row.stale && sources.get(row.source).max_age;
+    if (limit && row.time + limit >= clock) trafficDeadline = Math.min(trafficDeadline,row.time + limit);
     if (circling(row) && row.circling.expires) trafficDeadline = Math.min(trafficDeadline,row.circling.expires);
   }
   const rows = matches.filter(row => include(row) && active.has(row.category) && (!picked || picked === row.category) &&
@@ -934,22 +997,28 @@ function display(result, saved) {
 async function refresh() {
   if (busy || authDenied) return;
   busy = true;
+  lastPoll = now();
   try {
     const next = await json('data/latest.json');
     if (next.version !== 1 || !/^data\/snapshots\/[a-f0-9]{16}\.json$/.test(next.snapshot)) throw new SiteError();
     if (!offline && next.snapshot === latest?.snapshot) {
-      updateHealth();
+      if (refreshError) {
+        refreshError = '';
+        render();
+      } else updateHealth();
       warning('');
       return;
     }
     const data = await json(next.snapshot);
     if (data.version !== 1 || !Array.isArray(data.events)) throw new SiteError();
+    refreshError = '';
     display({latest:next,snapshot:data},false);
   } catch (error) {
     if (error instanceof SiteError && ['401','403'].includes(error.message)) {
       authDenied = true;
       $('panel').close();
       air.update({},true);
+      $('saved-traffic').hidden = true;
       document.querySelector('main').hidden = true;
       $('region').textContent = '';
       $('area').hidden = true;
@@ -961,13 +1030,18 @@ async function refresh() {
       if (copy) display(copy,true);
       else if (!offline) {
         $('loading').hidden = true;
-        warning(t('error'));
+        if (region?.show_saved_traffic && snapshot) {
+          refreshError = error instanceof SiteError && error.message === '429' ? '429' : 'error';
+          render();
+        }
+        warning($('saved-traffic').hidden ? t('error') : '');
       }
     }
   } finally {
     busy = false;
   }
 }
+$('saved-traffic').onclick = showSources;
 $('lang').onclick = () => {lang = lang === 'en' ? 'es':'en';put('lang',lang);translate();};
 $('layers').onclick = () => {
   $('legend').hidden = !$('legend').hidden;
@@ -1034,7 +1108,11 @@ setInterval(poll,30000);
 setInterval(() => {
   if (document.hidden || offline || authDenied) return;
   air.tick();
-  if (now() > trafficDeadline) render();
+  const clock = now();
+  if (clock > trafficDeadline) render();
+  if (clock - lastPoll >= 5 && region?.show_saved_traffic && !refreshError &&
+      snapshot.sources.some(s => s.category === 'aviation' && !s.error && s.success && s.interval < s.max_age &&
+        clock >= s.success + s.max_age - 5 && clock < s.success + s.max_age + 30)) refresh();
 },1000);
 translate();
 refresh();

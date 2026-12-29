@@ -67,7 +67,7 @@ export function nearbyPanel(selected, events, sources, open, cities = []) {
     const age = now-row.time;
     const limit = craft ? feed?.max_age || (row.category === 'aviation' ? 120 : 1800) :
       row.metric === 'fire_power' ? 86400 : 604800;
-    if (age > limit || (craft && feed && stale(feed))) continue;
+    if (!(craft && row.stale) && (age > limit || (craft && feed && stale(feed)))) continue;
     reports.push({row,range,age,feed,kind:craft ? row.category : row.metric});
   }
   reports.sort((a,b) => a.range-b.range || a.age-b.age);
@@ -122,7 +122,7 @@ export function nearbyPanel(selected, events, sources, open, cities = []) {
     const ageText = es ? 'hace ' + interval : interval + ' ago';
     const names = row.feeds?.map(id => byId.get(id)?.name || id).join(', ') || feed?.name || row.source;
     control.append(el('span','nearby-name',name),el('span','nearby-distance',km(range)),
-      el('small','',[names,time,ageText].join(' / ')));
+      el('small','',[row.stale && tr('stalePosition',document.documentElement.lang),names,time,ageText].filter(Boolean).join(' / ')));
     return control;
   }
   function draw() {

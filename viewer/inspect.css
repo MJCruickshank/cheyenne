@@ -41,6 +41,14 @@ body.inspecting #credits,body.inspecting #attribution{z-index:3}
 .track-turn:before{content:'';display:inline-block;width:17px;border-top:3px solid #ffcf62;vertical-align:middle;margin-right:6px}
 .track-difference{color:#ffabc1}
 .track-static{color:#c3dbe5}
+.track-summary .track-stale{margin:3px 0;color:#ffda8b;font-size:12px;font-weight:600}
+#map .vehicle.stale svg{opacity:.76;border:1.5px dashed currentColor;border-radius:50%;background:#0b1c2b}
+#map .vehicle.stale .cluster{border-style:dashed}
+#map .vehicle .stale-badge{position:absolute;z-index:1;right:calc(50% - 2px);top:calc(50% + 5px);height:14px;min-width:14px;display:flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;border-radius:8px;color:#ffda8b;background:#2c2313;box-shadow:0 0 0 1px #0a1823;font:700 10px/1 system-ui;pointer-events:none}
+#map .vehicle .stale-badge:before{content:'';box-sizing:border-box;width:12px;height:12px;border:1.5px solid currentColor;border-radius:50%;background:linear-gradient(currentColor,currentColor) center 2px/1.5px 4px no-repeat,linear-gradient(currentColor,currentColor) 80% center/4px 1.5px no-repeat}
+#map .vehicle.mixed-stale .stale-badge{padding:0 3px 0 1px}
+#map .vehicle.circling .stale-badge{right:50%;top:calc(50% + 17px);transform:translateX(50%)}
+#map .vehicle.circling:is(.stale,.mixed-stale) :is(.turn-badge,.unknown-badge){top:calc(50% - 2px);bottom:auto}
 .track-last,#detail .track-last{color:#ffad94}
 #map .unknown-badge{position:absolute;right:2px;bottom:2px;padding:0;width:14px;height:14px;border:1px solid #e1ccff;border-radius:50%;font:700 11px/12px system-ui;color:#eee0ff;background:#493469;box-sizing:border-box}
 .unknown-tag,#detail .unknown-note,.track-unknown{color:#dfcafa}

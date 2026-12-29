@@ -4,7 +4,7 @@ import {flatFrame,inspector,trackFrame} from './inspect.js';
 import {nearbyPanel} from './nearby.js';
 import {tr} from './i18n.js';
 import {$, h, hms, dmy, nightPolygon} from './util.js';
-import {anomaly, anomalyText, circling, countVisible, craftMatches, currentFeeds, flagOrder, flightData, lastText, optionalLayers, positions, registration, trafficLayer, turnText, unclassified} from './traffic.js';
+import {anomaly, anomalyText, circling, countVisible, craftMatches, currentFeeds, flagOrder, flightData, lastText, optionalLayers, positions, registration, staleText, trafficLayer, trafficPosition, turnText, unclassified} from './traffic.js';
 
 const host = $('#map');
 const regions = [...document.querySelectorAll('#regions a')].map(link => ({
@@ -100,6 +100,7 @@ function show(id, ids, detailsOnly = false) {
       Number.isFinite(row.heading) && row.heading + '\u00b0'];
     const flag = row.flag && row.flag !== 'unknown' ? 'Reported flag' : 'Flag indicated by MMSI';
     rows.append(h('article', null, h('strong', null, row.title),
+      row.stale && h('p',{class:'track-last'},staleText(row)),
       row.last_seen && h('p',{class:'track-last'},lastText(row)),
       row.last_seen && h('p',null,tr('lostNote','en')),
       unclassified(row) && h('p',{class:'unknown-note'},'? ',tr('unclassified','en'),' / ',tr('unknownNote','en')),
@@ -188,16 +189,19 @@ function refresh() {
   const items = new Map();
   const credits = new Map();
   const reporting = new Set();
+  const limited = new Set();
   for (const region of regions) {
     const byId = new Map(region.sources.map(s => [s.id,s]));
     for (const row of region.locations || []) {
       layers.set(row.category,tr(row.category,'en'));
       items.set(row.id,{...row,region});
     }
+    if (region.limited) limited.add(region.code);
     for (const source of region.sources) {
       if (active(source,now)) reporting.add(source.category);
+      if (source.error === 'HTTP 429') limited.add(source.name);
     }
-    for (const row of region.reports) {
+    for (let row of region.reports) {
       const provider = byId.get(row.source);
       if (!provider || row.precision !== 'point' || row.geometry?.type !== 'Point') continue;
       const xy = row.geometry.coordinates;
@@ -205,8 +209,9 @@ function refresh() {
           Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) continue;
       if (!Number.isFinite(row.time) || row.time > now) continue;
       if (row.category === 'aviation' || row.category === 'maritime' || row.ground) {
-        if (row.metric !== 'transport' || !active(provider,now) ||
-            (provider.max_age && row.time + provider.max_age < now)) continue;
+        if (row.metric !== 'transport') continue;
+        row = trafficPosition(row,provider,now,region.showSavedTraffic,region.failed);
+        if (!row) continue;
         credits.set(provider.name,provider.url);
         for (const id of [...(row.feeds || []),row.comparison_feed,row.missing_feed]) {
           const feed = byId.get(id);
@@ -215,7 +220,9 @@ function refresh() {
       }
       if (!layers.has(row.category)) layers.set(row.category,tr(row.category,'en'));
       const old = items.get(row.id);
-      if (!old || old.time < row.time) items.set(row.id,{...row,region,provider});
+      if (!old || (old.stale && !row.stale) || (!!old.stale === !!row.stale && old.time < row.time)) {
+        items.set(row.id,{...row,region,provider});
+      }
     }
   }
   const live = new Set([...items.values()].filter(r => r.category === 'aviation' || r.ground).map(r => r.identity));
@@ -290,7 +297,12 @@ function refresh() {
   }
   const times = regions.map(r => r.generated).filter(Number.isFinite);
   const failed = regions.filter(r => r.failed).map(r => r.code);
-  $('#status').textContent = [times.length && 'Updated ' + date(Math.min(...times)),
+  const reports = points.filter(r => r.metric === 'transport' && !r.last_seen && !disabled.has(r.category));
+  const aged = reports.filter(r => r.stale).length;
+  const status = aged === reports.length ? 'Stale positions' : (reports.length - aged) + ' current / ' + aged + ' stale';
+  $('#status').textContent = [aged && status,
+    limited.size && 'Rate limit (HTTP 429) / ' + [...limited].join(', '),
+    times.length && 'Updated ' + date(Math.min(...times)),
     failed.length && 'Cannot update ' + failed.join(', ')].filter(Boolean).join(' / ');
   const attribution = $('#attribution');
   attribution.replaceChildren('Natural Earth');
@@ -319,6 +331,7 @@ async function load(region) {
       const data = await read(url + latest.snapshot);
       if (data.version !== 1 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error();
       region.comparedAt = data.compared_at;
+      region.showSavedTraffic = data.region?.show_saved_traffic === true;
       region.reports = data.events.concat(data.ground || []);
       region.locations = data.locations;
       region.lastSeen = data.last_seen;
@@ -327,8 +340,10 @@ async function load(region) {
     }
     region.generated = latest.generated;
     region.failed = false;
+    region.limited = false;
   } catch (error) {
     region.failed = true;
+    region.limited = error.status === 429;
     if (region.snapshot && (error.status === 401 || error.status === 403)) {
       Object.assign(region,{reports:[],sources:[],locations:[],lastSeen:[],
         snapshot:null,generated:null,comparedAt:null});

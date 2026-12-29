@@ -47,6 +47,41 @@ export function lastText(row) {
     row.checked_feeds.map(feedName).join(', ') + ' / ' + utc(row.absent_at);
 }
 
+export function trafficPosition(row,source,clock,keep,failed = false) {
+  if (!source?.success || !Number.isFinite(row.time) || row.time > clock) return null;
+  const limit = source.max_age || 2 * source.interval + 120;
+  if (!(keep && failed) && !row.stale && !source.error && clock - source.success <= limit &&
+      (!source.max_age || clock - row.time <= source.max_age)) return row;
+  if (!keep) return null;
+  return row.stale ? row : {...row,stale:true};
+}
+
+function reportTime(time) {
+  return new Date(time*1000).toISOString().slice(0,19).replace('T',' ') + ' UTC';
+}
+
+export function staleText(row) {
+  return row.stale ? term('stalePosition') + ' / ' + reportTime(row.time) : '';
+}
+
+function staleBadge(button,traffic,stale) {
+  const mixed = stale.length < traffic.length;
+  const times = stale.map(r => r.time);
+  const first = Math.min(...times), last = Math.max(...times);
+  const count = stale.length + '/' + traffic.length;
+  const note = traffic.length === 1 ? staleText(stale[0]) :
+    term('stalePosition') + ' / ' + count + ' / ' + reportTime(first) + (first === last ? '' : ' - ' + reportTime(last));
+  button.classList.add(mixed ? 'mixed-stale' : 'stale');
+  button.dataset.staleCount = String(stale.length);
+  button.title = [button.title,note].filter(Boolean).join(' / ');
+  button.setAttribute('aria-label',button.getAttribute('aria-label') + ' / ' + note);
+  const badge = document.createElement('span');
+  badge.className = 'stale-badge';
+  badge.setAttribute('aria-hidden','true');
+  if (mixed) badge.textContent = stale.length;
+  button.append(badge);
+}
+
 export function unclassified(row) {
   return row.metric === 'transport' && !row.last_seen && (!row.classification || row.classification === 'unknown');
 }
@@ -317,10 +352,17 @@ export function trafficLayer(host,open,onView,drawNames) {
     const trails = all ? [...groups.values()].flatMap(group => group.traffic) : automatic ? visible : [];
     overview(trails,project,top,bottom,close);
     onView?.(locate,visible);
-    const boxes = markers.map(({x,y,row,traffic}) => ({
-      left:x-(row.missing_feed ? 23 : 15),right:x+(traffic.length > 1 ? 21 : 15),
-      top:y-(row.missing_feed || traffic.length > 1 ? 23 : 15),bottom:y+15
-    }));
+    const boxes = markers.map(group => {
+      const {x,y,row,traffic} = group;
+      const stale = group.stale = traffic.filter(r => r.stale === true);
+      const mixed = stale.length && stale.length < traffic.length;
+      const width = mixed ? 13 + 6*String(stale.length).length : 0;
+      return {
+        left:x-Math.max(row.missing_feed ? 23 : 15,width),right:x+(traffic.length > 1 ? 21 : 15),
+        top:y-(row.missing_feed || traffic.length > 1 ? 23 : 15),
+        bottom:y+(stale.length ? traffic.some(circling) ? 32 : 20 : 15)
+      };
+    });
     boxes.unshift(...reserved);
     drawNames?.(project,boxes,top,bottom,zoom);
     const fragment = document.createDocumentFragment();
@@ -369,6 +411,7 @@ export function trafficLayer(host,open,onView,drawNames) {
         badge.textContent = turns[0].circling.direction === 'clockwise' ? '\u21bb' : '\u21ba';
         button.append(badge);
       }
+      if (group.stale.length) staleBadge(button,traffic,group.stale);
       if (traffic.length > 1) button.classList.add('grouped');
       const labeled = caption(button,group,boxes,w,top,bottom,close);
       if (!labeled && traffic.length > 1) {

@@ -1,4 +1,4 @@
-import {anomalyText,circling,currentFeeds,flightData,icon,lastText,turnText,unclassified} from './traffic.js';
+import {anomalyText,circling,currentFeeds,flightData,icon,lastText,staleText,turnText,unclassified} from './traffic.js';
 import {tr} from './i18n.js';
 import {distance,el as element,button as action} from './nearby.js';
 
@@ -67,7 +67,9 @@ export function inspector(host,actions) {
     legend.append(element('span','track-range',clock(start[0]) + ' - ' + clock(row.time) + ' UTC'),
       element('span','',row.track.length + ' ' + term('positions')));
     const text = element('div','track-summary');
-    text.append(heading,element('div','track-position',position),legend);
+    text.append(heading);
+    if (row.stale) text.append(element('p','track-stale',staleText(row)));
+    text.append(element('div','track-position',position),legend);
     if (span < 60) text.append(element('p','track-static',
       span ? term('nearPosition').replace('{m}',span) : term('noMovement')));
     if (turn) text.append(element('p','track-turn',turnText(row)));
@@ -87,7 +89,8 @@ export function inspector(host,actions) {
     buttons.append(action('track-details',term('details'),() => actions.details(row)));
     if (actions.nearby) buttons.append(action('track-nearby',term('nearArea'),() => actions.nearby(row)));
     card.replaceChildren(text,buttons);
-    card.setAttribute('aria-label',term('recentTrack') + ' / ' + label + ' / ' + (currentFeeds(row) || row.provider?.name || row.source));
+    card.setAttribute('aria-label',[term('recentTrack'),label,currentFeeds(row) || row.provider?.name || row.source,
+      staleText(row)].filter(Boolean).join(' / '));
   }
   function start(row) {
     if (!selected) {

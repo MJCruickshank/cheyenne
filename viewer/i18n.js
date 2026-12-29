@@ -1,4 +1,9 @@
 const terms = {
+  currentPositions: ['Current','Actuales'],
+  regionalPositions: ['Positions in the region','Posiciones en la regi\u00f3n'],
+  stalePosition: ['Stale position','Posici\u00f3n desactualizada'],
+  staleTraffic: ['Stale','Sin actualizar'],
+  staleReports: ['Stale positions','Posiciones desactualizadas'],
   permanent: ['Permanent','Permanente'],
   positionQuality: ['Aircraft position quality','Calidad de las posiciones de aeronaves'],
   lowQuality: ['Low quality','Baja calidad'],

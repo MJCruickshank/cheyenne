@@ -182,7 +182,7 @@ export function airspace({t,node,button,link,popup,showSources,updateHealth,sele
     }
     value('hud-age',updated ? since(Math.max(0,time-updated)) : '--',t('sampleAge'),!feeds.some(fresh));
   }
-  function view(visible) {
+  function view(visible,staleSources = new Set()) {
     if (!data) return;
     if (!getMap()) visible = [];
     const mapped = visible.filter(r => r.metric === 'transport' && !r.ground && !r.last_seen);
@@ -190,8 +190,10 @@ export function airspace({t,node,button,link,popup,showSources,updateHealth,sele
       (r.classification === 'military' || r.classification === 'government' || r.government === true));
     ships = mapped.filter(r => r.category === 'maritime');
     for (const [id,label,category,rows] of [['hud-air','officialAir','aviation',aircraft],['hud-ships','maritime','maritime',ships]]) {
-      const ready = getMap() && feeds.some(s => s.category === category && fresh(s));
-      value(id,ready ? String(rows.length) : '--',t(label) + ' / ' + t('inView'),!ready);
+      const aged = rows.filter(row => row.stale).length;
+      const ready = getMap() && feeds.some(s => s.category === category && (fresh(s) || staleSources.has(s.id)));
+      const hint = t('inView') + (aged ? ' / ' + t('staleTraffic') + ' ' + aged : '');
+      value(id,ready ? String(rows.length) : '--',t(label) + ' / ' + hint,!ready || (aged > 0 && aged === rows.length));
     }
     refreshRoster?.();
   }
@@ -202,7 +204,9 @@ export function airspace({t,node,button,link,popup,showSources,updateHealth,sele
     const counter = $(sea ? 'hud-ships' : 'hud-air').querySelector('b');
     const total = counter.textContent;
     const extra = sea && extraShips();
+    const aged = rows.filter(row => row.stale).length;
     box.append(node('h2',title),node('p',t('inView') + ' / ' + total));
+    if (aged) box.append(node('p',t('staleReports') + ' / ' + aged,'notice-warning'));
     if (extra) box.append(shipSummary(extra));
     if (!rows.length) box.append(node('p',t('empty')));
     let pos = 0;
@@ -212,6 +216,7 @@ export function airspace({t,node,button,link,popup,showSources,updateHealth,sele
       for (const row of rows.slice(pos,pos+size)) {
         const item = button('',() => selectReport(row.id),'notice-row');
         item.append(node('strong',row.title),node('small',[t(row.classification),row.operator,row.role].filter(Boolean).join(' / ')));
+        if (row.stale) item.append(node('span',t('stalePosition') + ' / ' + utc(row.time),'notice-warning'));
         if (row.government && row.classification !== 'military') item.append(node('span',t('governmentBasis')));
         box.append(item);
       }
@@ -226,7 +231,8 @@ export function airspace({t,node,button,link,popup,showSources,updateHealth,sele
         return;
       }
       const current = sea ? ships : aircraft;
-      if (counter.textContent === total && extra === (sea && extraShips()) && rows.length === current.length &&
+      if (counter.textContent === total &&
+          extra === (sea && extraShips()) && rows.length === current.length &&
           rows.every((row,i) => row === current[i])) return;
       const scroll = $('panel').scrollTop;
       roster(sea,pos);
