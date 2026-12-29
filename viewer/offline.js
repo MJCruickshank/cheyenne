@@ -5,6 +5,7 @@ const prefix = 'cheyenne-briefing:' + encodeURIComponent(root.pathname) + ':'
 const cacheName = prefix + '1'
 const key = new URL('.briefing', root).href
 const files = ['trends.js', 'trends.css',
+            'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace-map.js', 'airspace.css', 'regional.js', 'regional.css', 'replay.js', 'replay.css', 'app.js', 'traffic.js', 'maritime-registration.js', 'offline.js', 'i18n.js', 'app.css',
     'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css', 'IBMPlexMono-500.woff2']

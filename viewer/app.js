@@ -1,4 +1,5 @@
 import {flightLinks,anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
+import {notebook} from './notebook.js';
 import {mapTools} from './map-tools.js';
 import {openBoard,openContents,readView,viewLink} from './board.js';
 import {tr} from './i18n.js';
@@ -165,6 +166,7 @@ function showEvent(id) {
       render();
       map.focus(row.geometry.coordinates);
     }));
+    items.push(journal.action(row));
     return popup(...items);
   }
   const source = sources.get(row.source);
@@ -247,6 +249,7 @@ function showEvent(id) {
   detail.append(credit,node('p',source.license,'mini'));
   if (source.coverage) detail.append(node('p',source.coverage,'mini'));
   detail.append(node('p',row.id,'mini'));
+  detail.append(journal.action(row,source,sources));
   popup(...items,detail);
 }
 function overdue(s) {
@@ -1132,6 +1135,7 @@ function display(result, saved) {
   offline = saved;
   const first = !region;
   region = snapshot.region;
+  if (first) journal = notebook({node,button,popup,region});
   if (!region.show_saved_traffic) hideStale = false;
   document.body.classList.toggle('compact',!!region.compact_controls);
   $('map-toggle').hidden = !region.compact_controls;
@@ -1219,6 +1223,8 @@ $('board').onclick = () => {
   const actions = [
     ['draw-tools',l('Measure and draw','Medir y dibujar'),l('Pins, ruler and notes','Puntos, regla y notas'),marks.open,
       'M2 16 16 2l6 6L8 22ZM6 12l3 3m1-7 2 2m2-6 3 3'],
+    ['journal',l('Investigation','Investigaci\u00f3n'),l('Notes and evidence','Notas y pruebas'),journal.open,
+      'M5 3h15v18H5zM3 8h4m-4 8h4m3-8h6m-6 4h6m-6 4h4']
   ];
   openBoard({node,button,popup,map,region,t,rows:currentEvents,report:selectReport,actions,
     share:() => viewLink({map,period,active,hideStale,craft:$('craft').value,category:$('category').value,

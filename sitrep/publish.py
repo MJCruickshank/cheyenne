@@ -41,6 +41,7 @@ def icon(size):
 
 def reader_assets():
     names = ('perspective.js', 'trends.js', 'trends.css',
+            'notebook.js', 'notebook.css',
             'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace.css', 'regional.js', 'regional.css', 'replay.js', 'replay.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
              'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css')
