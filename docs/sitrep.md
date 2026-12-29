@@ -77,3 +77,7 @@ Set `compact_controls` to `true` to use **Stats**. The counts change with the vi
 **Map tools**
 
 Use **Search and tools** to find reports, measure distances or export marks as GeoJSON. View links omit notes and marks.
+
+**Investigations**
+
+Save reports and notes in the browser. Clear them after use on a shared device.

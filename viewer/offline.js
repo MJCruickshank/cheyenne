@@ -4,7 +4,8 @@ const worker = new URL('sw.js', root)
 const prefix = 'cheyenne-briefing:' + encodeURIComponent(root.pathname) + ':'
 const cacheName = prefix + '1'
 const key = new URL('.briefing', root).href
-const files = ['board.js', 'board.css', 'map-tools.js', 'map-tools.css',
+const files = ['notebook.js', 'notebook.css',
+            'board.js', 'board.css', 'map-tools.js', 'map-tools.css',
             'airspace.js', 'airspace.css', 'app.js', 'traffic.js', 'maritime-registration.js', 'offline.js', 'i18n.js', 'app.css',
     'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css', 'IBMPlexMono-500.woff2']
 
