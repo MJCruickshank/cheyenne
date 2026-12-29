@@ -1,6 +1,6 @@
 #workspace #tools #board{min-width:44px;min-height:44px;color:var(--sea)}
 #tools #board svg{width:20px;height:20px;stroke-linecap:round;stroke-width:2}
-#board-menu{clear:both}
+#board-menu{padding-top:2px}
 #board-menu h2{margin:0 40px 18px 0}
 #locate,#view-link{display:block;width:100%;min-height:46px;font-size:16px;background:var(--bg);border-color:#405b6e;cursor:text;margin:0 0 12px}
 #locate::placeholder{font-size:14px;color:var(--mute)}
@@ -18,3 +18,10 @@
   #workspace #tools #layers span{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%)}
   #workspace #tools #layers{min-width:44px}
 }
+#contents-filter{width:100%;min-height:44px;font-size:16px}
+#detail #contents .row{margin:0;padding:14px 0}
+#contents .row strong{display:flex;align-items:center;gap:8px}
+#contents .row svg{flex:none}
+#contents .row .tag{flex-wrap:wrap;margin-bottom:4px}
+#contents .row small{line-height:1.55}
+#contents h2{margin-top:0}

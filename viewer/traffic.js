@@ -413,6 +413,11 @@ export function trafficLayer(host,open,onView,drawNames) {
         button.append(badge);
       }
       if (group.stale.length) staleBadge(button,traffic,group.stale);
+      const military = traffic.filter(r => r.classification === 'military' && r.metric === 'transport').length;
+      if (military) {
+        button.classList.add('with-military');
+        button.setAttribute('aria-label',button.getAttribute('aria-label') + ' / ' + term('military') + ' ' + military);
+      }
       if (traffic.length > 1) button.classList.add('grouped');
       const labeled = caption(button,group,boxes,w,top,bottom,close);
       if (!labeled && traffic.length > 1) {

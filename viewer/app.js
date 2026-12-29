@@ -4,7 +4,7 @@ import {orbits} from './orbits.js';
 import {showProducts} from './products.js';
 import {notebook} from './notebook.js';
 import {mapTools} from './map-tools.js';
-import {openBoard,readView,viewLink} from './board.js';
+import {openBoard,openContents,readView,viewLink} from './board.js';
 import {tr} from './i18n.js';
 import {airspace} from './airspace.js';
 import {inspector} from './inspect.js';
@@ -27,7 +27,8 @@ const t = name => tr(name,lang);
 const since = Number(get('visited'));
 let latest, snapshot, region, sources, map, active, picked = '', offline = false, busy = false;
 let trafficFilter = '', trafficDeadline = Infinity;
-let marks, journal, orbitView;
+let marks, journal, orbitView, inFrame;
+let mapped = [];
 let hideStale = false;
 const staleSources = new Set();
 const trafficGroups = new Map();
@@ -913,6 +914,7 @@ function drawFacts(items,events,hidden) {
     counters.push(updateStats);
   }
   updateCounts = (locate,visible) => {
+    inFrame = locate;
     marks?.draw();
     orbitView?.draw();
     air.view(visible,staleSources);
@@ -1017,7 +1019,8 @@ function render() {
   $('count').textContent = rows.length;
   listData = {rows,events,query,extra};
   if (!$('events').hidden) drawFeed();
-  map?.set(query || picked ? rows : [...rows,...places],colors);
+  mapped = query || picked ? rows : [...rows,...places];
+  map?.set(mapped,colors);
   inspection.sync(currentEvents);
   drawDays(events);
   updateHealth();
@@ -1254,7 +1257,16 @@ function restoreView() {
 $('board').onclick = () => {
   if (!map || textOnly || authDenied || inspection.current) return;
   const l = (en,es) => lang === 'es' ? es : en;
+  const contents = () => {
+    const rows = mapped.filter(r => r.geometry?.type === 'Point' && r.category !== 'imagery' && inFrame?.(r.geometry.coordinates));
+    openContents({node,button,popup,t,rows,tag,report:id => {
+      if (currentEvents.some(row => row.id === id)) selectReport(id);
+      else contents();
+    }});
+  };
   const actions = [
+    ['in-view',l('In view','En pantalla'),l('List map items','Lista de puntos'),contents,
+      'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1'],
     ['draw-tools',l('Measure and draw','Medir y dibujar'),l('Pins, ruler and notes','Puntos, regla y notas'),marks.open,
       'M2 16 16 2l6 6L8 22ZM6 12l3 3m1-7 2 2m2-6 3 3'],
     ['journal',l('Investigation','Investigaci\u00f3n'),l('Notes and evidence','Notas y pruebas'),journal.open,

@@ -101,3 +101,7 @@ Use `--trends DIR` with Cheyenne CSV files to show charts for night lights, vege
 **WebGL recovery**
 
 The board resumes updates when the browser restores the graphics context.
+
+**Map symbols**
+
+Select **In view** to inspect individual points in groups. A square outline marks groups that include military craft.

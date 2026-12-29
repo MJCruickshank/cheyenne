@@ -1,4 +1,4 @@
-import {icon,registration} from './traffic.js';
+import {anomaly,circling,flagOrder,flightData,icon,registration} from './traffic.js';
 
 const label = (en,es) => document.documentElement.lang === 'es' ? es : en;
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -34,7 +34,7 @@ export function readView(region) {
 }
 
 export function openBoard({node,button,popup,map,region,rows,report,actions,share,t}) {
-  const box = node('section');
+  const box = node('div');
   box.id = 'board-menu';
   const input = node('input');
   input.id = 'locate';
@@ -117,7 +117,12 @@ export function openBoard({node,button,popup,map,region,rows,report,actions,shar
       if (!region.layers.includes(category)) continue;
       key.append(icon({category,rotorcraft,classification:'civilian'}),node('span',name));
     }
-    for (const [symbol,desc] of [['?',label('Check the report for the reason for the flag.','Revisa el motivo del aviso en el informe.')],
+    for (const [symbol,desc] of [
+      ['\u25a1',label('At least one military craft','Al menos una nave militar')],
+      ['?',label('Unconfirmed classification','Clase sin confirmar')],
+      ['!',label('Missing from one comparable feed','Falta en una fuente comparable')],
+      ['\u21bb',t('circling')],
+      ['\u25f7',t('stalePosition')],
       ['12',label('A number groups nearby items. Tap to see the list.','Un n\u00famero agrupa elementos cercanos. Toca para ver la lista.')]]) {
       key.append(node('b',symbol),node('span',desc));
     }
@@ -141,6 +146,58 @@ export function openBoard({node,button,popup,map,region,rows,report,actions,shar
     item.append(svg,node('b',title),node('small',sub));
     menu.append(item);
   }
-  box.append(node('h2',label('Map workspace','Herramientas')),input,results,menu);
+  box.append(node('h2',label('Search and tools','Buscar y usar herramientas')),input,results,menu);
+  popup(box);
+}
+
+export function openContents({node,button,popup,t,rows,tag,report}) {
+  const box = node('div');
+  box.id = 'contents';
+  box.append(node('h2',label('In view','En pantalla')));
+  const filter = node('select');
+  filter.id = 'contents-filter';
+  filter.setAttribute('aria-label',label('Filter this list','Filtrar esta lista'));
+  const list = node('div');
+  const more = button(label('Show more','Ver m\u00e1s'),next);
+  const groups = new Map();
+  function add(name,items) {
+    if (!items.length) return;
+    const id = String(groups.size);
+    groups.set(id,items);
+    filter.add(new Option(name + ' (' + items.length + ')',id));
+  }
+  rows.sort((a,b) => flagOrder(b)-flagOrder(a) || (b.time || 0)-(a.time || 0));
+  add(label('All points','Todos los puntos'),rows);
+  for (const cat of [...new Set(rows.map(r => r.category))].sort()) add(t(cat),rows.filter(r => r.category === cat));
+  add(t('anomaly'),rows.filter(anomaly));
+  add(t('circling'),rows.filter(circling));
+  add(t('staleTraffic'),rows.filter(r => r.stale));
+  let index;
+  function next() {
+    const data = groups.get(filter.value);
+    const end = Math.min(index+30,data.length);
+    for (;index<end;index++) {
+      const row = data[index];
+      const control = button('',() => report(row.id),'row');
+      control.dataset.category = row.category;
+      const title = node('strong',row.title);
+      if (row.metric === 'transport' || row.metric === 'location') title.prepend(icon(row));
+      const info = [row.classification && t(row.classification),row.role || row.model,flightData(row),
+        row.metric === 'location' && row.source].filter(Boolean);
+      control.append(tag(row),title);
+      if (info.length) control.append(node('small',info.join(' / ')));
+      list.append(control);
+    }
+    more.hidden = index >= data.length;
+  }
+  if (rows.length) {
+    box.append(filter,list,more);
+    filter.onchange = () => {
+      index = 0;
+      list.replaceChildren();
+      next();
+    };
+    filter.onchange();
+  } else box.append(node('p',label('No points in this view.','No hay puntos en esta vista.')));
   popup(box);
 }
