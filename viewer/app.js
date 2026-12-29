@@ -467,7 +467,7 @@ function sidebar() {
     }
   }
   air.layer($('layer-list'));
-  for (const kind of ['country','border','lake','river']) {
+  for (const kind of ['country','border','lake','river','satellite']) {
     if (!map?.layers.has(kind)) continue;
     const label = node('label');
     const check = node('input');
@@ -475,7 +475,8 @@ function sidebar() {
     check.id = 'map-' + kind;
     check.checked = map.layers.get(kind);
     check.onchange = () => map.showLayer(kind,check.checked);
-    label.append(check,node('span',kind === 'country' ? 'Aa' : undefined,'map-key ' + kind),t(kind));
+    const title = kind === 'satellite' ? [t(kind),'NASA GIBS',map.imagery.date].join(' / ') : t(kind);
+    label.append(check,node('span',kind === 'country' ? 'Aa' : undefined,'map-key ' + kind),title);
     $('layer-list').append(label);
   }
   if (region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
@@ -488,7 +489,10 @@ function reset() {
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
   air.reset();
-  if (map) for (const [kind,on] of map.layers) if (!on) map.showLayer(kind,true);
+  if (map) for (const [kind,on] of map.layers) {
+    const start = kind !== 'satellite';
+    if (on !== start) map.showLayer(kind,start);
+  }
   $('craft').value = 'all';
   picked = trafficFilter = '';
   $('query').value = '';

@@ -1,5 +1,6 @@
 import {positions,trafficLayer} from './traffic.js';
 import {flatFrame,trackFrame} from './inspect.js';
+import {flatImagery} from './imagery.js';
 
 function element(tag, attrs, text) {
   const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -124,6 +125,7 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
     }
   }
   for (const shape of land.length ? land : [region.boundary]) paths(shore,shape);
+  const satellite = flatImagery(shore,base.imagery);
   const inland = [];
   for (const {kind,color,width,dash,fill,features} of background.details) {
     const group = element('g',{'data-geography':kind,stroke:color,'stroke-width':width,fill:fill || 'none'});
@@ -319,6 +321,7 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
     showLayer(kind,on) {
       if (on) hidden.delete(kind);
       else hidden.add(kind);
+      if (kind === 'satellite') satellite(on);
       for (const group of inland) {
         if (group.dataset.geography === kind) group.setAttribute('display',on ? 'inline' : 'none');
       }

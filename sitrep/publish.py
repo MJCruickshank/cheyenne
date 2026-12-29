@@ -40,7 +40,7 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('airspace.js', 'airspace.css', 'airspace-map.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
+    names = ('airspace.js', 'airspace.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
              'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css')
     files = {name: (ROOT / 'viewer' / name).read_bytes() for name in names}
     files['maritime-registration.js'] = (ROOT / 'web' / 'js' / 'maritime-registration.js').read_bytes()
@@ -59,6 +59,9 @@ def assets(region, *, land=None):
         files['land.geojson'] = raw
     else:
         files['land.geojson'] = b'{"type":"FeatureCollection","features":[]}'
+    if region.get('satellite') is True:
+        from tools.prepare_imagery import add_imagery
+        add_imagery(files, region)
     for size in (180, 192, 512):
         files['icon-%d.png' % size] = icon(size)
     return files

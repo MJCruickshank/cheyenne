@@ -121,13 +121,14 @@ def test_airspace_publish_modes(tmp_path, monkeypatch):
     import sys
     calls = []
     profile = tmp_path / 'region.json'
-    profile.write_text(json.dumps(dict(load_region('jamaica'), airspace=True)))
+    profile.write_text(json.dumps(dict(load_region('jamaica'), satellite=True, airspace=True)))
     monkeypatch.setattr(publish, 'STATE', str(tmp_path))
     monkeypatch.setattr(publish, 'collect', lambda *args: calls.append('feeds'))
     monkeypatch.setattr('sitrep.airspace.refresh_airspace', lambda region: calls.append('airspace'))
+    monkeypatch.setattr('tools.prepare_imagery.refresh_imagery', lambda region: calls.append('satellite'))
     args = ['publish.py', '--region', str(profile), '--output', str(tmp_path / 'site')]
     for extra, expected in [(['--offline'], []), (['--airspace-only'], ['airspace']),
-                            (['--traffic-only'], ['feeds']), ([], ['feeds', 'airspace'])]:
+                            (['--traffic-only'], ['feeds']), ([], ['feeds', 'airspace', 'satellite'])]:
         calls.clear()
         monkeypatch.setattr(sys, 'argv', args + extra)
         publish.main()

@@ -46,6 +46,7 @@ def test_regions(tmp_path):
     {'compare_aircraft': 1},
     {'publish_tracks': 'true'},
     {'publish_last_seen': 'true'},
+    {'satellite': 'true'},
     {'airspace': {}},
     {'airspace': 1},
     {'airspace': {'states': ['invalid']}},
