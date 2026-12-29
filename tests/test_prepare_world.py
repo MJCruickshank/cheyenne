@@ -47,6 +47,12 @@ def test_world(tmp_path, monkeypatch):
     assert './jm/' not in (tmp_path / 'index.html').read_text()
 
 
+def test_keep_world_outside_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr('common.CACHE', str(tmp_path / 'cache'))
+    with pytest.raises(ValueError, match='cache'):
+        prepare_world.build(tmp_path, None)
+
+
 def test_protect_assets(tmp_path):
     publish(tmp_path / 'xx')
     (tmp_path / 'world-assets').symlink_to(tmp_path / 'xx', target_is_directory=True)

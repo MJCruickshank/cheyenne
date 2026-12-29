@@ -2,6 +2,7 @@ import {positions,trafficLayer} from './traffic.js';
 import {makeSimpleMap,mapCities,mapNames} from './simple-map.js';
 import {trackFrame} from './inspect.js';
 import {noticeBounds,noticeFeatures,noticeLayers} from './airspace-map.js';
+import {glImagery} from './imagery.js';
 
 const asset = name => new URL(name, import.meta.url).href;
 
@@ -51,6 +52,7 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
   const background = geography(base);
   const layers = new Map(background.details.map(style => [style.kind,true]));
   if (base.countries?.length) layers.set('country',true);
+  if (base.imagery) layers.set('satellite',false);
   let active, last, timer, simple = false, tracking, area, notices;
   function fallback() {
     if (simple) return;
@@ -59,6 +61,7 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
     active?.remove();
     try {
       active = makeSimpleMap(region,open,base,onView,background,openAirspace);
+      for (const [kind,on] of layers) if (kind === 'satellite' ? on : !on) active.showLayer(kind,on);
       if (notices) active.setAirspace(notices);
       if (area) active.fit(area);
       if (last) active.set(...last);
@@ -78,6 +81,7 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
   }
   return {
     cities:base.features.filter(f => f.geometry.type === 'Point'),
+    imagery:base.imagery,
     layers,
     setAirspace(rows,selectedId) {
       notices = noticeFeatures(rows,selectedId);
@@ -161,6 +165,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   };
   const map = new gl.Map({container:'map',style,center:region.center,zoom:4,renderWorldCopies:false,
     attributionControl:false,pixelRatio:Math.min(devicePixelRatio,2),dragRotate:true,touchPitch:true,maxPitch:60});
+  const satellite = glImagery(map,base.imagery);
   map.addControl(new gl.AttributionControl({compact:false}), 'bottom-right');
   map.addControl(new gl.NavigationControl({showCompass:false}), 'top-right');
   let current = empty, notices = empty;
@@ -237,6 +242,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   function showLayer(kind,on) {
     if (on) hidden.delete(kind);
     else hidden.add(kind);
+    if (kind === 'satellite') satellite(on);
     if (!loaded) return;
     for (const style of background.details) {
       if (style.kind !== kind) continue;
@@ -303,6 +309,7 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
     },
     remove() {
       observer.disconnect();
+      satellite(false);
       map.remove();
     },
     focus(xy) {

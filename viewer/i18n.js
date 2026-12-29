@@ -4,6 +4,7 @@ const terms = {
   lowQuality: ['Low quality','Baja calidad'],
   qualityBasis: ['NACp below 7 or NIC below 6. These values alone do not confirm GPS interference.',
     'NACp inferior a 7 o NIC inferior a 6. Estos valores por s\u00ed solos no confirman interferencias GPS.'],
+  satellite: ['Satellite','Sat\u00e9lite'],
   airspace: ['Airspace','Espacio a\u00e9reo'], officialShort: ['Mil + gov','Mil + gob'],
   officialAir: ['Military and government aircraft','Aeronaves militares y oficiales'],
   governmentBasis: ['The operator name suggests government use.','El nombre del operador indica un posible uso oficial.'],

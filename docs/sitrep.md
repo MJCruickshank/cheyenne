@@ -61,3 +61,7 @@ python3 tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_l
 **Airspace**
 
 Select FAA sources in `airspace` by state, control center, or country section. Do not use this map to plan a flight.
+
+**Satellite map**
+
+Install Pillow. Set `satellite` to `true` to add a daily image from NASA GIBS.

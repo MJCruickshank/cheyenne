@@ -67,6 +67,9 @@ def assets(region, *, land=None):
         files['land.geojson'] = raw
     else:
         files['land.geojson'] = b'{"type":"FeatureCollection","features":[]}'
+    if region.get('satellite') is True:
+        from tools.prepare_imagery import add_imagery
+        add_imagery(files, region)
     return files
 
 

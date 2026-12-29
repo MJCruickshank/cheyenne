@@ -67,6 +67,9 @@ def main():
             if region.get('airspace'):
                 from sitrep.airspace import refresh_airspace
                 refresh_airspace(region)
+            if region.get('satellite'):
+                from tools.prepare_imagery import refresh_imagery
+                refresh_imagery(region)
         if args.review:
             review(db, *args.review, title=args.title)
         if args.list:
