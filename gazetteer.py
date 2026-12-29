@@ -4,6 +4,7 @@ the place names in posts into coordinates. Standard library only.
 """
 
 import csv
+import hashlib
 import io
 import math
 import os
@@ -73,9 +74,16 @@ def name_keys(name):
 
 
 class Gazetteer:
-    def __init__(self, folder, http_get, log):
+    def __init__(self, folder, http_get, log, countries=None):
         self.folder, self.http_get, self.log = folder, http_get, log
-        self.path = os.path.join(folder, "geonames-v%d.db" % GAZ_VERSION)
+        if countries is None:
+            countries = os.environ.get("CHEYENNE_GAZ_COUNTRIES", "").split(",")
+        extra = sorted({c.strip().upper() for c in countries if c.strip()} - set(GAZ_COUNTRIES))
+        if not all(re.fullmatch("[A-Z]{2}", c) for c in extra):
+            raise ValueError("Use two letters for each country code.")
+        self.countries = GAZ_COUNTRIES + extra
+        suffix = "-" + hashlib.sha256(",".join(extra).encode()).hexdigest()[:16] if extra else ""
+        self.path = os.path.join(folder, "geonames-v%d%s.db" % (GAZ_VERSION, suffix))
         self.ready, self.note, self.error = False, "NOT LOADED", None
         self._db, self._lock, self._building = None, threading.Lock(), False
         self._admin = {}
@@ -92,6 +100,8 @@ class Gazetteer:
         self._building = True
         # An older version keeps placing posts while the new one is built.
         older = [os.path.join(self.folder, "geonames-v%d.db" % v) for v in range(GAZ_VERSION - 1, 0, -1)]
+        if self.countries != GAZ_COUNTRIES:
+            older.insert(0, os.path.join(self.folder, "geonames-v%d.db" % GAZ_VERSION))
         older = next((p for p in older if os.path.exists(p)), None)
         if older and not self.ready:
             self._open(older)
@@ -137,7 +147,7 @@ class Gazetteer:
             with open(self._download("admin1CodesASCII.txt"), encoding="utf-8") as f:
                 db.executemany("INSERT OR IGNORE INTO admin VALUES(?,?)",
                                [(r[0], r[1]) for r in csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE) if len(r) > 1])
-            files = [c + ".zip" for c in GAZ_COUNTRIES] + ["cities500.zip"]
+            files = [c + ".zip" for c in self.countries] + ["cities500.zip"]
             for i, name in enumerate(files):
                 busy("BUILDING GAZETTEER %d/%d" % (i + 1, len(files)))
                 self._load(db, self._download(name), full=name != "cities500.zip")
