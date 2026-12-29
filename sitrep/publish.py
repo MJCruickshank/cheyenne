@@ -12,6 +12,7 @@ from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
 from .products import add_products
+from .trends import load_trends
 from .store import WEEK, digest, encode, snapshot
 
 
@@ -138,6 +139,8 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    if trends_dir is not None:
+        data['trends'] = load_trends(trends_dir, output)
     if region.get('orbits') is True:
         from .orbits import read_orbits
         data['orbits'] = read_orbits(region)
