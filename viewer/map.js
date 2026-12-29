@@ -106,6 +106,9 @@ export async function makeMap(region, open, onFailure, onView, openAirspace) {
       area = bounds;
       active?.fit(bounds);
     },
+    project:xy => active?.project(xy),
+    unproject:xy => active?.unproject(xy),
+    bounds:() => active?.bounds(),
     resize:() => active?.resize(),
     focus:xy => active?.focus(xy),
     set(rows,colors) {
@@ -289,6 +292,17 @@ async function makeGlMap(region, open, base, onFailure, onLoad, onView, backgrou
   map.on('error', () => {if (!loaded) onFailure();});
   return {
     showLayer,
+    project(xy) {
+      const p = map.project(xy);
+      return [p.x,p.y];
+    },
+    unproject:xy => map.unproject(xy).toArray(),
+    bounds() {
+      const {top,right,bottom,left} = padding();
+      const host = map.getContainer();
+      return [...map.unproject([left,host.clientHeight-bottom]).toArray(),
+        ...map.unproject([host.clientWidth-right,top]).toArray()];
+    },
     setAirspace(data) {
       notices = data;
       if (loaded) map.getSource('airspace').setData(data);

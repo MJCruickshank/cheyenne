@@ -40,7 +40,8 @@ def icon(size):
 
 
 def assets(region, *, land=None):
-    names = ('airspace.js', 'airspace.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
+    names = ('board.js', 'board.css', 'map-tools.js', 'map-tools.css',
+            'airspace.js', 'airspace.css', 'airspace-map.js', 'imagery.js', 'app.js', 'app.css', 'map.js', 'simple-map.js', 'traffic.js', 'offline.js', 'i18n.js',
              'track.js', 'inspect.js', 'inspect.css', 'nearby.js', 'nearby.css')
     files = {name: (ROOT / 'viewer' / name).read_bytes() for name in names}
     files['maritime-registration.js'] = (ROOT / 'web' / 'js' / 'maritime-registration.js').read_bytes()

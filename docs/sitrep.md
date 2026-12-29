@@ -73,3 +73,7 @@ Set `show_saved_traffic` to `true` to keep old positions on the map. A clock mar
 **Traffic counts**
 
 Set `compact_controls` to `true` to use **Stats**. The counts change with the view and filters.
+
+**Map tools**
+
+Use **Search and tools** to find reports, measure distances or export marks as GeoJSON. View links omit notes and marks.

@@ -317,6 +317,17 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
   draw();
   return {
     cities,
+    project([x,y]) {
+      return scale && [middle[0]+(x-center[0])*scale*ratio,middle[1]-(y-center[1])*scale];
+    },
+    unproject([x,y]) {
+      return scale && [center[0]+(x-middle[0])/(scale*ratio),center[1]-(y-middle[1])/scale];
+    },
+    bounds() {
+      const low = this.unproject([18,timeline.offsetTop-18]);
+      const high = this.unproject([host.clientWidth-18,2*middle[1]-timeline.offsetTop+18]);
+      return [...low,...high];
+    },
     setAirspace,
     showLayer(kind,on) {
       if (on) hidden.delete(kind);

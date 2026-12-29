@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="@ASSETS@nearby.css">
 <title>Cheyenne</title>
 <link rel="stylesheet" href="@ASSETS@airspace.css">
+<link rel="stylesheet" href="@ASSETS@board.css">
+<link rel="stylesheet" href="@ASSETS@map-tools.css">
 </head>
 <body>
 <header>
@@ -42,6 +44,7 @@
     <div id="map"></div>
     <div id="tools">
       <button id="layers" aria-controls="legend" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span data-t="layers">Layers</span></button>
+      <button id="board" aria-haspopup="dialog" aria-label="Tools"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M6 10h8m-4-4v8"/></svg></button>
       <button id="fit" data-t="fit">Reset view</button>
       <button id="clear-stat" hidden><span></span></button>
       <select id="craft" aria-label="Craft filter" hidden>

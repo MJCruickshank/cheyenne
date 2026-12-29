@@ -1,0 +1,20 @@
+#workspace #tools #board{min-width:44px;min-height:44px;color:var(--sea)}
+#tools #board svg{width:20px;height:20px;stroke-linecap:round;stroke-width:2}
+#board-menu{clear:both}
+#board-menu h2{margin:0 40px 18px 0}
+#locate,#view-link{display:block;width:100%;min-height:46px;font-size:16px;background:var(--bg);border-color:#405b6e;cursor:text;margin:0 0 12px}
+#locate::placeholder{font-size:14px;color:var(--mute)}
+.board-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#detail .board-grid button,#detail #locate-results button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;gap:3px;white-space:normal;overflow-wrap:anywhere;border-radius:12px;padding:12px;margin:0}
+#detail .board-grid button{justify-content:flex-start;background:#132a39;border-color:#354f5e}
+#detail .board-grid button:is(:hover,:focus-visible),#detail #locate-results button:hover{border-color:var(--sea);background:#193840}
+#board-menu small{font-size:12px;color:#b1c6d5}
+#board-menu b{font-size:15px;line-height:1.25}
+#board-menu svg{width:23px;height:23px;stroke:var(--sea);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
+#locate-results{display:grid;gap:6px}
+.board-key{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:center}
+.board-key b{border-radius:20px;text-align:center;border:1px solid var(--mute);font:13px/26px var(--mono)}
+@media(max-width:470px){
+  #workspace #tools #layers span{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%)}
+  #workspace #tools #layers{min-width:44px}
+}
