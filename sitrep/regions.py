@@ -182,3 +182,8 @@ def load_region(name, boundary=None):
     area_for(region, 'maritime')
     map_area(region)
     return region
+
+
+def in_region(region, x, y):
+    boundary = region.get("boundary")
+    return adsb.in_box(x, y, region["bbox"]) and (not boundary or contains(boundary, (x, y)))

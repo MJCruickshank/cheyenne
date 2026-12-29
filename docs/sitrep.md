@@ -9,3 +9,7 @@ Add country, border, lake and river files from the same 1:10 million data set fo
 python3 -m pip install 'pyshp>=2.3,<3' 'shapely>=2,<3'
 python3 tools/prepare_map.py --region private/region.json
 ```
+
+**Regional sources**
+
+Select the sources in the region profile. Add optional RSS or Atom links to `feeds`.
