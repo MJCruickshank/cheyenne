@@ -37,3 +37,7 @@ Set `publish_tracks` to `true` to show recent positions. Repeated turns can indi
 **Last position**
 
 Set `publish_last_seen` to `true` to mark an aircraft after later checks cover its area without a new report.
+
+**Ship registration**
+
+The first three digits of the ship radio identity can indicate the country of registration.
