@@ -125,3 +125,7 @@ Set `wide_traffic` to `true` to allow up to 21 aircraft searches. Reduce the are
 **Overlapping regions**
 
 The world map counts each craft and location once where regions overlap.
+
+**Proposed updates**
+
+Use cron and rsync for static copies. Use a separate Python TLS service for requests about the visible area. Require a password for each site. Share a coverage index to show gaps and limit source requests.
