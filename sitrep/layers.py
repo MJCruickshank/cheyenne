@@ -1,8 +1,10 @@
+import csv
+import io
 import json
 import math
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import adsb
@@ -20,6 +22,8 @@ _VOLUNTEERS = {"station", "udp", "mmsi", "peer"}
 _OPEN_WATERS = "Open Waters AIS (https://openwaters.io/ais/)"
 _AISHUB = _OPEN_WATERS + ". AISHub (https://www.aishub.net)"
 _AGENT = "CheyenneSitrep/1.0 (https://github.com/MJCruickshank/cheyenne)"
+_USGS = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson"
+_FIRMS = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
 
 
 def sources(region):
@@ -36,6 +40,12 @@ def sources(region):
         dict(id="openwaters", name="Open Waters AIS", category="maritime", url="https://openwaters.io/ais/",
              interval=60, max_age=1800, license="Contains information from the Open Waters AIS volunteer database. " + _ODBL,
              coverage=sea + " Only volunteer receivers supply these samples.", _limited=limited),
+        dict(id="usgs", name="USGS earthquakes", category="hazards",
+             url="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php",
+             interval=300, license="US Geological Survey. Public domain.", coverage="Earthquakes in the last seven days."),
+        dict(id="firms", name="NASA FIRMS NOAA-20", category="hazards", url="https://firms.modaps.eosdis.nasa.gov/",
+             interval=1200, license="NASA FIRMS. NOAA-20 VIIRS near real-time data.",
+             coverage="Heat detections in the last 24 hours. Low confidence detections are excluded."),
     ]
     if region.get("compare_aircraft") is True:
         result.insert(1, dict(result[0], max_age=adsb.SHOW_FOR))
@@ -397,10 +407,53 @@ def _maritime(source, region, fetch, now):
     return MaritimeSample(rows, (now, len(roles), roles.count(35), roles.count(55)))
 
 
+def _quakes(box, fetch):
+    out = []
+    for key, p, x, y in _features(fetch(_USGS)):
+        if not adsb.in_box(x, y, box) or p.get("type") != "earthquake" or p.get("status") == "deleted":
+            continue
+        mag = p.get("mag")
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", key):
+            continue
+        if type(mag) not in (int, float) or not math.isfinite(mag) or type(p.get("time")) is not int:
+            continue
+        out.append(dict(id=key, title=f"Earthquake of magnitude {mag:g}", time=p["time"] // 1000,
+                        value=mag, metric="magnitude", status="measured", geometry=_point(x, y), precision="point",
+                        location=p.get("place") or "", url="https://earthquake.usgs.gov/earthquakes/eventpage/" + key))
+    return out
+
+
+def _fires(source, box, fetch, now):
+    rows = csv.DictReader(io.StringIO(fetch(_FIRMS).decode("utf-8-sig")))
+    if not {"longitude", "latitude", "acq_date", "acq_time", "frp", "confidence"}.issubset(rows.fieldnames or []):
+        raise ValueError("Invalid FIRMS data.")
+    out = []
+    for row in rows:
+        try:
+            x, y = float(row["longitude"]), float(row["latitude"])
+            if not adsb.in_box(x, y, box) or row["confidence"] not in ("nominal", "high", "n", "h"):
+                continue
+            date = row["acq_date"] + " " + row["acq_time"].zfill(4)
+            stamp = int(datetime.strptime(date, "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc).timestamp())
+            power = float(row["frp"])
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if now - 86400 <= stamp <= now and math.isfinite(power) and power >= 0:
+            out.append(dict(id=f"{stamp}_{x:.5f}_{y:.5f}", time=stamp, title="VIIRS heat detection",
+                            metric="fire_power", value=power, unit="MW", precision="point",
+                            geometry=_point(x, y), status="measured", url=source["url"]))
+    return out
+
+
 def collect(source, region, fetch, now):
+    box = region["bbox"]
     key = source["id"]
     if key in ("adsblol", "adsbfi"):
         return _aviation(source, region, fetch, now)
     if key == "openwaters":
         return _maritime(source, region, fetch, now)
+    if key == "usgs":
+        return _quakes(box, fetch)
+    if key == "firms":
+        return _fires(source, box, fetch, now)
     raise ValueError("Unknown source.")

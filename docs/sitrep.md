@@ -21,3 +21,7 @@ Set `bgp` to `true` in the profile with the `internet` layer. RIPEstat counts ca
 **Traffic**
 
 Select `aviation` for aircraft and `maritime` for ships. For private, noncommercial use, set `compare_aircraft` to `true` to compare adsb.fi with adsb.lol.
+
+**Hazards**
+
+The `hazards` layer shows USGS earthquake reports for seven days and NASA FIRMS heat detections for 24 hours.
