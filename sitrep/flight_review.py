@@ -31,6 +31,10 @@ def review(archive, world, args):
         result = flight_analysis.paired_tracks(flight_archive.case_export(archive, term, **filters))
     elif op == 'approaches':
         result = flight_analysis.approaches(flight_archive.case_export(archive, term, **filters))
+    elif op in ('json', 'text'):
+        case = flight_archive.case_export(archive, term, **filters)
+        mime = 'application/json' if op == 'json' else 'text/plain; charset=utf-8'
+        return mime, flight_analysis.records(case, op)
     else:
         raise ValueError('Select a flight analysis.')
     return 'application/json', encode(result).encode('ascii')

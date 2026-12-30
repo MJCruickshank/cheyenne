@@ -9,6 +9,8 @@ const actions = [
   ['package','Evidence ZIP','zip'],
   ['paired','ADS-B comparison'],
   ['approaches','Approaches'],
+  ['text','Records TXT','txt'],
+  ['json','Records JSON','json'],
 ];
 
 function element(tag,text) {

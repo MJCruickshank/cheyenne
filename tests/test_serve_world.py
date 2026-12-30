@@ -209,6 +209,13 @@ def test_flight_log_on_a_phone(reader):
         with page.expect_download() as download:
             page.locator('#case').tap()
         assert json.loads(download.value.path().read_bytes())['evidence']['record_count'] == 1
+        page.locator('#flight-review summary').tap()
+        page.get_by_role('button', name='Identity', exact=True).tap()
+        api.expect(page.locator('#review-results')).to_contain_text('C-ABCD')
+        with page.expect_download() as download:
+            page.get_by_role('button', name='Records JSON', exact=True).tap()
+        saved = json.loads(download.value.path().read_bytes())
+        assert saved['record_count'] == 1 and saved['format'] == 'cheyenne-flight-records-1'
         assert not errors
         browser.close()
 
@@ -233,6 +240,9 @@ def test_flight_review(reader):
     assert status == 200 and not json.loads(raw)['pairs']
     status, raw, _ = request(url + 'approaches', headers=headers)
     assert status == 200 and not json.loads(raw)['events']
+    for fmt in ('json', 'text'):
+        status, raw, _ = request(url + fmt, headers=headers)
+        assert status == 200 and b'C-ABCD' in raw and b'adsb.fi' in raw
 
 
 def test_reader_cannot_change_areas(reader):
