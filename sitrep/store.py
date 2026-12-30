@@ -96,6 +96,8 @@ def event_record(item, source, region):
                title=str(item['title'])[:512], time=when, url=public_url(item.get('url') or source['url']),
                precision=item.get('precision', 'unlocated'), status=item.get('status', 'reported'))
     fields = TEXT
+    if row['category'] == 'news' and re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,252}', str(item.get('origin') or '')):
+        row['origin'] = str(item['origin'])
     if source['id'] == 'ripestat' and item.get('metric') == 'bgp_routing':
         for field in ('bgp_counts', 'bgp_previous'):
             counts = item.get(field)
@@ -285,6 +287,7 @@ def timeline(db, region, sources, now, *, saved=None):
                 overdue.add(source['id'])
         available[source['id']] = source
     seen = set()
+    news = {}
     cutoff = now - WEEK
     clause = 'e.observed BETWEEN ? AND ?'
     values = [cutoff, now]
@@ -328,6 +331,15 @@ def timeline(db, region, sources, now, *, saved=None):
         if category == 'news':
             keys = [('url', canonical(row['url'])), ('title', row['time'] // 86400,
                     ' '.join(re.findall(r'\w+', row['title'].casefold())))]
+            first = next((news[k] for k in keys if k in news), None)
+            if first is not None:
+                copies = first.setdefault('copies', [])
+                if len(copies) < 24:
+                    copies.append({k: row[k] for k in ('source', 'time', 'origin', 'title') if k in row})
+                else:
+                    first['more_copies'] = first.get('more_copies', 0) + 1
+                continue
+            news.update(dict.fromkeys(keys, row))
         elif category in ('imagery', 'internet') and row['status'] == 'measured':
             bucket = 86400 if category == 'imagery' else 3600
             keys = [(row['source'], row.get('metric'), encode(row.get('geometry')), row['time'] // bucket)]

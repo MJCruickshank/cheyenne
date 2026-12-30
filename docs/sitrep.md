@@ -249,3 +249,5 @@ Select ADS-B comparison to compare positions and altitudes from two sources. Cir
 Select Approaches to find a descent, a climb, and a second descent. The track cannot establish a go-around.
 
 Use separate area rules for an anchorage and a berth. Port calls show time in each area and gaps in AIS reports.
+
+Open News sources to see which sites each feed cites. A count of sites cannot establish independent reports.

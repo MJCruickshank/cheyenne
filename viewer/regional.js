@@ -141,6 +141,21 @@ export function analysisMenu({node,popup}) {
         box.append(part);
       }
     }
+    if (data.news) {
+      const {reports,groups,origins,unknown,omitted} = data.news;
+      const box = section('News sources',reports);
+      box.append(node('p',origins + ' distinct cited sites / ' + unknown + ' reports without a source link.'),
+        node('p','This is an estimate of independent sources. Different sites can repeat the same account.'));
+      if (omitted) box.append(node('p',omitted + ' additional copies have no source count.'));
+      if (origins > groups.length) box.append(node('p','The list shows the 24 most cited sites.'));
+      for (const group of groups) {
+        const part = node('article');
+        part.append(node('strong',group.origin + ' / ' + group.count));
+        for (const item of group.items) part.append(node('p',[when(item.time),item.source,item.title].join(' / ')));
+        if (group.items.length < group.count) part.append(node('p','The list shows the five latest reports.'));
+        box.append(part);
+      }
+    }
     if (data.calls) {
       const box = section('Port calls',data.calls.length);
       box.append(node('p','AIS reports show time in each area. They cannot confirm that a ship was at anchor or tied to a berth.'));

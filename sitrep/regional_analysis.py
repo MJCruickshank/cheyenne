@@ -244,6 +244,28 @@ def _revisions(db, slug, airspace, now, result):
                (slug, encode(dict(versions=versions, log=result['revisions']))))
 
 
+def _news(data, result):
+    groups = {}
+    unknown = omitted = 0
+    for row in data['events']:
+        if row.get('category') != 'news' or row.get('status') == 'hidden':
+            continue
+        omitted += row.get('more_copies', 0)
+        for report in [row, *row.get('copies', [])]:
+            origin = report.get('origin')
+            if not origin:
+                unknown += 1
+                continue
+            group = groups.setdefault(origin, dict(origin=origin, count=0, items=[]))
+            group['count'] += 1
+            if len(group['items']) < 5:
+                group['items'].append(dict(source=report['source'], time=report['time'], title=report['title'][:140]))
+    if groups or unknown:
+        ordered = sorted(groups.values(), key=lambda g: -g['count'])
+        result['news'] = dict(groups=ordered[:24], origins=len(groups), unknown=unknown,
+                              reports=sum(g['count'] for g in ordered) + unknown + omitted, omitted=omitted)
+
+
 def update(db, region, data, now):
     slug = identifier(region['id'])
     result = {}
@@ -252,5 +274,6 @@ def update(db, region, data, now):
         _areas(db, region, data, now, result)
         if data.get('airspace'):
             _revisions(db, slug, data['airspace'], now, result)
+    _news(data, result)
     if result:
         data['analysis'] = result
