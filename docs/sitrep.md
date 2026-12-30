@@ -251,3 +251,5 @@ Select Approaches to find a descent, a climb, and a second descent. The track ca
 Use separate area rules for an anchorage and a berth. Port calls show time in each area and gaps in AIS reports.
 
 Open News sources to see which sites each feed cites. A count of sites cannot establish independent reports.
+
+Open Outage timeline to compare seven UTC days. For night lights, supply `mean_clear_radiance_nW_cm2_sr` in CSV column two and `cloud_free_pct` in column five. Both data coverage and clear sky must be at least 80 percent.

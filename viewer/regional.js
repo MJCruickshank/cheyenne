@@ -141,6 +141,23 @@ export function analysisMenu({node,popup}) {
         box.append(part);
       }
     }
+    if (data.outages) {
+      const box = section('Outage timeline','7 days');
+      box.append(node('p','Compare power, Internet, BGP, and night lights. Times alone cannot show a cause. Missing reports leave gaps.'));
+      for (const day of data.outages) {
+        const part = node('article');
+        part.append(node('strong',day.date));
+        if (!day.rows.length) part.append(node('p','No reports'));
+        for (const {label,samples,count} of day.rows) {
+          part.append(node('h4',label + (count > samples.length ? ' / latest 3 of ' + count : '')));
+          for (const s of samples) {
+            const clock = s.time == null ? '' : when(s.time).slice(11);
+            part.append(node('p',[clock,s.source,s.value,s.title].filter(Boolean).join(' / ')));
+          }
+        }
+        box.append(part);
+      }
+    }
     if (data.news) {
       const {reports,groups,origins,unknown,omitted} = data.news;
       const box = section('News sources',reports);
@@ -196,4 +213,5 @@ export function analysisMenu({node,popup}) {
     }
     popup(root);
   }
+  return ['regional-analysis','Analysis','Alerts, sources, and outages',show,'M3 19h18M5 15l4-7 5 4 5-9M5 3v16'];
 }

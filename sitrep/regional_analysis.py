@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -9,6 +10,7 @@ from .history import visibility
 from .products import _read
 from .regions import contains, identifier, point
 from .store import WEEK, digest, encode
+from .trends import CLEAR_LIGHTS
 
 
 LOCK = Lock()
@@ -266,6 +268,56 @@ def _news(data, result):
                               reports=sum(g['count'] for g in ordered) + unknown + omitted, omitted=omitted)
 
 
+def _outages(data, now, result):
+    def day(stamp):
+        return datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()
+
+    dates = {day(now - i * 86400): {} for i in range(7)}
+    for row in data['events']:
+        category = row.get('category')
+        if category not in ('internet', 'power') or row.get('status') == 'hidden' or row['time'] > now:
+            continue
+        date = day(row['time'])
+        if date not in dates:
+            continue
+        metric = row.get('metric')
+        if category == 'power':
+            key = 'Power'
+        elif metric in ('bgp_routing', 'bgp_change'):
+            key = 'BGP changes' if metric == 'bgp_change' else 'BGP'
+        else:
+            key = 'Reachability' if metric == 'reachability_change' else 'Internet'
+        record = dict(title=row['title'][:240], source=row['source'])
+        if row.get('time_precision') not in ('day', 'date'):
+            record['time'] = row['time']
+        if row.get('value') is not None:
+            record['value'] = str(row['value']) + ' ' + row.get('unit', '')
+        dates[date].setdefault(key, []).append(record)
+    for series in data.get('trends', []):
+        if series.get('kind') != 'lights':
+            continue
+        for row in series['rows']:
+            if row[0] not in dates:
+                continue
+            if series.get('columns') != CLEAR_LIGHTS:
+                label = 'No cloud mask. See Satellite graphs.'
+            elif min(float(row[2]), float(row[4])) < 80:
+                label = 'Insufficient coverage / ' + row[2] + '% with data / ' + row[4] + '% cloud free'
+            else:
+                label = row[1] + ' nW/cm2/sr / ' + row[4] + '% cloud free / ' + row[2] + '% with data'
+            dates[row[0]].setdefault('Night lights', []).append(dict(source=series.get('center') or 'Local CSV', title=label))
+    if not any(dates.values()):
+        return
+    days = []
+    for date, channels in dates.items():
+        rows = []
+        for label, items in channels.items():
+            items.sort(key=lambda i: -i.get('time', 0))
+            rows.append(dict(label=label, samples=items[:3], count=len(items)))
+        days.append(dict(date=date, rows=rows))
+    result['outages'] = days
+
+
 def update(db, region, data, now):
     slug = identifier(region['id'])
     result = {}
@@ -275,5 +327,6 @@ def update(db, region, data, now):
         if data.get('airspace'):
             _revisions(db, slug, data['airspace'], now, result)
     _news(data, result)
+    _outages(data, now, result)
     if result:
         data['analysis'] = result
