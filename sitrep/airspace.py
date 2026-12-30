@@ -174,6 +174,7 @@ def detail(item, polygons, fetch):
     heights = re.findall(r'Altitude:\s*(.{1,190}?)(?= Effective Date| ENDSECTION| Airspace Definition| Area [A-Z] )', body)
     row['altitude'] = ' / '.join(dict.fromkeys(heights))[:350]
     row.update(schedule(body))
+    row.update(_terms(body, row['number']))
     return row
 
 

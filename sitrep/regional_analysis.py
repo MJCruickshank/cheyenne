@@ -181,10 +181,54 @@ def _areas(db, region, data, now, result):
     result['areas'] = [r['name'] for r in configured]
 
 
+def _revisions(db, slug, airspace, now, result):
+    db.execute('CREATE TABLE IF NOT EXISTS notice_state (region TEXT PRIMARY KEY, body TEXT)')
+    row = db.execute('SELECT body FROM notice_state WHERE region=?', (slug,)).fetchone()
+    old = json.loads(row[0]) if row else {}
+    versions = {k: v for k, v in old.get('versions', {}).items() if now - WEEK <= v['time'] <= now}
+    revisions = [r for r in old.get('log', []) if now - WEEK <= r['time'] <= now]
+    checked = {s['id']: s['success'] for s in airspace.get('sources', [])
+               if not s.get('error') and s.get('success') and now - WEEK <= s['success'] <= now}
+    fields = ('starts', 'ends', 'permanent', 'altitude', 'exceptions', 'whole_fir', 'title', 'summary')
+    for notice in airspace.get('notices', [])[:512]:
+        source, number = notice.get('source'), notice.get('number')
+        if (source not in checked or not number or notice['kind'] not in ('notam', 'tfr')
+                or notice.get('status') == 'unknown'):
+            continue
+        key = source + '/' + number
+        previous = versions.get(key)
+        stamp = checked[source]
+        if previous and stamp <= previous['time']:
+            continue
+        cancelled = notice.get('status') == 'cancelled'
+        values = {k: notice[k] for k in fields if k in notice}
+        windows = notice.get('windows', [])
+        if len(windows) > 1:
+            values['windows'] = [[w['starts'], w['ends']] for w in windows[:24]]
+        if cancelled and previous:
+            values = {**previous['values'], **values}
+        values['cancelled'] = cancelled
+        if previous:
+            before = previous['values']
+            changes = [[k, before.get(k), values.get(k)] for k in sorted(set(before) | set(values))
+                       if before.get(k) != values.get(k)]
+            if changes:
+                revisions.append(dict(number=number, source=source, time=stamp,
+                                      earlier=previous['time'], changes=changes))
+        versions[key] = dict(time=stamp, values=values)
+    versions = dict(sorted(versions.items(), key=lambda pair: pair[1]['time'])[-512:])
+    result['revisions'] = sorted(revisions, key=lambda r: -r['time'])[:32]
+    db.execute('INSERT OR REPLACE INTO notice_state VALUES(?,?)',
+               (slug, encode(dict(versions=versions, log=result['revisions']))))
+
+
 def update(db, region, data, now):
+    slug = identifier(region['id'])
     result = {}
     data.pop('analysis', None)
     with db:
         _areas(db, region, data, now, result)
+        if data.get('airspace'):
+            _revisions(db, slug, data['airspace'], now, result)
     if result:
         data['analysis'] = result

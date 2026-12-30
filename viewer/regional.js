@@ -139,6 +139,24 @@ export function analysisMenu({node,popup}) {
         box.append(part);
       }
     }
+    if (data.revisions) {
+      const box = section('Notice revisions',data.revisions.length);
+      box.append(node('p','Compare the two source checks. Check the original notice before flight.'));
+      function display(field, value) {
+        if (value == null || value === '') return 'No value';
+        if (field === 'windows') return value.map(pair => pair.map(when).join(' to ')).join(', ');
+        if (field === 'starts' || field === 'ends') return when(value);
+        return typeof value === 'boolean' ? value ? 'Yes' : 'No' : value;
+      }
+      for (const row of data.revisions) {
+        const part = node('article');
+        part.append(node('strong',row.number + ' / ' + row.source),node('p',when(row.earlier) + ' to ' + when(row.time)));
+        for (const [field,a,b] of row.changes) {
+          part.append(node('b',field.replace('_',' ')),node('p','Before / ' + display(field,a)),node('p','After / ' + display(field,b)));
+        }
+        box.append(part);
+      }
+    }
     if (endpoint()) {
       const options = section('Area rules');
       options.ontoggle = () => {
