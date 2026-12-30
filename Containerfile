@@ -1,0 +1,16 @@
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+FROM docker.io/library/node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node
+FROM ${PYTHON_IMAGE} AS dev
+COPY --from=node /usr/local/ /opt/node/
+ENV PATH="/opt/node/bin:$PATH" UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /work
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata make openssl libstdc++6 && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir --only-binary=:all: uv==0.9.18
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --group board --group checks
+ENV HOME=/tmp
+ENTRYPOINT ["uv", "run", "--offline", "--no-sync", "poe"]
+
+COPY . .
+RUN chmod -R a+rX /work
+CMD ["dev"]
