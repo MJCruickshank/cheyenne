@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN python -m pip install --no-cache-dir --only-binary=:all: uv==0.9.18
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --group board --group checks
+ARG PROFILE=dev
 ENV HOME=/tmp
 ENTRYPOINT ["uv", "run", "--offline", "--no-sync", "poe"]
 

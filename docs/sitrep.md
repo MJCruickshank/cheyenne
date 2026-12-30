@@ -255,3 +255,10 @@ Open News sources to see which sites each feed cites. A count of sites cannot es
 Open Outage timeline to compare seven UTC days. For night lights, supply `mean_clear_radiance_nW_cm2_sr` in CSV column two and `cloud_free_pct` in column five. Both data coverage and clear sky must be at least 80 percent.
 
 Enter one registration or ICAO address and both UTC dates. Select Records TXT or Records JSON to save only the filtered reports.
+
+**Development**
+
+Use Git, Make, and rootless Podman on Linux. The image includes Python, uv, Poe, and Node.js.
+If Podman is absent, Make uses local uv. Use `BACKEND=uv` to select it. Install the system tools for each local task.
+
+Use `make help` to list the tasks. Use `make dev` to start the board on port 8642. Use `make clean` to remove the task images or Python environments.
