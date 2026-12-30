@@ -109,6 +109,28 @@ def test_local_land(tmp_path):
         assets(region, land=target)
 
 
+def test_offline_build_time(tmp_path, monkeypatch):
+    import publish
+    import sys
+    monkeypatch.setattr(publish, 'STATE', str(tmp_path))
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', str(TIME))
+    copies = []
+    for name in ('first', 'second'):
+        out = tmp_path / name
+        monkeypatch.setattr(sys, 'argv', ['publish.py', '--region', 'jamaica', '--output', str(out), '--offline'])
+        publish.main()
+        assert json.loads((out / 'data/latest.json').read_bytes())['generated'] == TIME
+        copies.append({p.relative_to(out): p.read_bytes() for p in out.rglob('*') if p.is_file()})
+    assert copies[0] == copies[1]
+    with pytest.raises(SystemExit):
+        publish.main()
+    assert copies[1] == {p.relative_to(out): p.read_bytes() for p in out.rglob('*') if p.is_file()}
+    for option in ('--history', '--flight-archive'):
+        monkeypatch.setattr(sys, 'argv', ['publish.py', '--region', 'jamaica', '--output', str(out), '--offline', option])
+        with pytest.raises(SystemExit):
+            publish.main()
+
+
 def test_publish_modes(tmp_path, monkeypatch):
     import publish
     import sys
@@ -118,6 +140,8 @@ def test_publish_modes(tmp_path, monkeypatch):
                         lambda db, region, pairs: calls.append([s['category'] for s, _ in pairs]))
     args = ['publish.py', '--region', 'jamaica', '--output', str(tmp_path / 'site')]
     for extra in (['--offline'], ['--aircraft-only'], ['--traffic-only'], []):
+        if not extra:
+            monkeypatch.setenv('SOURCE_DATE_EPOCH', 'ignored')
         monkeypatch.setattr(sys, 'argv', args + extra)
         publish.main()
     assert len(calls) == 3

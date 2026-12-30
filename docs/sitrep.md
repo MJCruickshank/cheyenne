@@ -268,6 +268,7 @@ Use `make test` for Python 3.9 and 3.12. Use `make browser` for Chromium and `ma
 Set `REGION` to a region ID. The default is `jamaica`. Use `make prepare-map` with the local map files.
 
 Use `make collect` to get reports. Use `make static` to write the site to `dist/world` from local files.
+For a repeat build, use the same inputs and an empty output directory. Set `SOURCE_DATE_EPOCH` to the snapshot time in Unix seconds.
 
 Use `make accounts` once. Put `cert.pem` and `key.pem` in `private/reader`. Use `make serve` to start the local HTTPS server on port 8443.
 

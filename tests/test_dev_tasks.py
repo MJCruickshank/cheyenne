@@ -79,6 +79,7 @@ def test_region_mounts(tmp_path, task):
     assert result.returncode == 0, result.stderr
     run = calls[-1]
     assert ('--network=none' in run) == (task != 'collect')
+    assert ('SOURCE_DATE_EPOCH' in run) == (task in ('regional', 'static'))
     assert any('/work/dist/world:' in arg for arg in run) == (task in ('regional', 'static'))
     assert any('/work/data/sitrep:' in arg for arg in run) == (task != 'prepare-map')
     assert 'REGION' in run and 'private' not in ' '.join(run)

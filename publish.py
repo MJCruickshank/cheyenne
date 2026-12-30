@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -42,6 +43,14 @@ def main():
     if not (args.output or args.review or args.collect or args.aircraft_only or args.traffic_only or args.airspace_only or args.list):
         parser.error('Select an output directory or an operation.')
     epoch = None
+    if args.offline and args.output and 'SOURCE_DATE_EPOCH' in os.environ:
+        if args.flight_archive or args.history:
+            parser.error('Use the current time to update history and the flight archive.')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Use an empty output directory for a fixed build time.')
+        epoch = int(os.environ['SOURCE_DATE_EPOCH'])
+        if not 0 <= epoch < 253402300800:
+            parser.error('Set SOURCE_DATE_EPOCH to a Unix time from 1970 through 9999.')
     region = load_region(args.region, args.boundary)
     pairs = adapters(region)
     sources = [s for s, _ in pairs]
