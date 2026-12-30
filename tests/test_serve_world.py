@@ -227,3 +227,20 @@ def test_flight_review(reader):
     assert status == 200 and json.loads(raw)['periods'][0]['registration'] == 'C-ABCD'
     status, raw, _ = request(url + 'wind&kind=tail', headers=headers)
     assert status == 200 and 'actual' in json.loads(raw)
+
+
+def test_reader_cannot_change_areas(reader):
+    _, users, request, origin = reader
+    url = web.FLIGHTS + 'areas.json'
+    body = dict(user='writer', password=users['writer'], action='save', name='Bay', region='xx',
+                points=[[0, 0], [1, 0], [1, 1]], kind='both', events=['entry'], dwell=1)
+    headers = auth('reader', users['reader'])
+    write = {**headers, 'Origin': origin, 'Content-Type': 'application/json', 'X-Cheyenne-Watch': '1'}
+    assert request(url + '?region=xx')[0] == 401
+    assert request(url, 'POST', write, json.dumps(dict(body, password=users['reader'])))[0] == 403
+    assert request(url, 'POST', dict(write, Origin='https://example.org'), json.dumps(body))[0] == 403
+    assert request(url, 'POST', write, 'x' * 4097)[0] == 413
+    assert request(url, 'POST', write, json.dumps(body))[0] == 200
+    status, data, _ = request(url + '?region=xx', headers=headers)
+    assert status == 200 and json.loads(data)['rules'][0]['name'] == 'Bay'
+    assert request(url + '?region=yy', headers=headers)[0] == 404

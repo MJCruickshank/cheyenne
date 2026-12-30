@@ -1,3 +1,4 @@
+import {regional} from './regional.js';
 import {flightLinks,anomaly,craftMatches,anomalyText,circling,countVisible,currentFeeds,flagOrder,flightData,icon,lastText,locationColors,optionalLayers,registration,staleText,trafficPosition,trafficType,turnText,unclassified} from './traffic.js';
 import {openTrends} from './trends.js';
 import {orbits} from './orbits.js';
@@ -1209,6 +1210,7 @@ async function json(url) {
 function display(result, saved) {
   latest = result.latest;
   snapshot = result.snapshot;
+  regional(snapshot,{replay:!!replayTime});
   offline = saved;
   const first = !region;
   region = snapshot.region;
@@ -1242,6 +1244,7 @@ function display(result, saved) {
 function denied(error) {
   if (error instanceof SiteError && ['401','403'].includes(error.message)) {
     authDenied = true;
+    regional(null);
     replay.reset();
     liveResult = null;
     coverage.reset();

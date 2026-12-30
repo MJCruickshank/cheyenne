@@ -228,6 +228,7 @@ class Reader(BaseHTTPRequestHandler):
                 mode = b'data-dynamic'
                 if self.server.archive:
                     mode += b' data-flights="' + FLIGHTS.encode('ascii') + b'"'
+                    mode += b' data-areas="' + FLIGHTS.encode('ascii') + b'areas.json"'
                 data = data.replace(b'<html ', b'<html ' + mode + b' ', 1)
                 if self.server.archive:
                     data = data.replace(b'<nav id="regions"', b'<a class="flight-log" href="../flights/">Flight log</a><nav id="regions"', 1)
@@ -235,6 +236,11 @@ class Reader(BaseHTTPRequestHandler):
             return self.reply(404)
         kind = TYPES.get(Path(name).suffix) or mimetypes.guess_type(name)[0] or 'application/octet-stream'
         self.reply(200, data, kind)
+
+    def area(self, args):
+        slug = identifier(args.pop('region'))
+        load(self.server.root, [slug, 'data', 'latest.json'])
+        return slug
 
     def query(self, op, args):
         if op in ('search', 'case'):
@@ -267,6 +273,10 @@ class Reader(BaseHTTPRequestHandler):
                     kind = 'application/json'
                     if path == FLIGHTS + 'review.json':
                         kind, data = review(self.server.archive, self.server.root, args)
+                    elif path == FLIGHTS + 'areas.json':
+                        if set(args) != {'region'}:
+                            raise ValueError('Select one region.')
+                        data = encode(regional_analysis.rules(self.area(args))).encode('ascii')
                     else:
                         data = encode(self.query(args['op'], args)).encode('ascii')
                 finally:

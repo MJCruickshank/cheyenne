@@ -1,11 +1,21 @@
+import json
 from pathlib import Path
+import re
 from threading import Lock
 
 import common
+from .collector import write_file
+from .history import visibility
+from .products import _read
 from .regions import contains, identifier, point
+from .store import WEEK, digest, encode
 
 
 LOCK = Lock()
+PORTS = ('anchorage', 'berth')
+KINDS = ('aviation', 'maritime', 'both') + PORTS
+EVENTS = ('entry', 'exit', 'dwell')
+GAP = {'aviation': 300, 'maritime': 900}
 
 
 def _path(slug):
@@ -15,3 +25,166 @@ def _path(slug):
     return folder / (identifier(slug) + '.json')
 
 
+def _line(a, b, p):
+    return (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])
+
+
+def _touch(a, b, p):
+    return (abs(_line(a, b, p)) < 1e-12
+            and all(min(x, y) <= z <= max(x, y) for x, y, z in zip(a, b, p)))
+
+
+def _rule(row):
+    if not isinstance(row, dict) or set(row) != {'name', 'points', 'kind', 'dwell', 'events'}:
+        raise ValueError('Check the area fields.')
+    name, events = row['name'], row['events']
+    if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}', name)
+            or name != name.strip() or row['kind'] not in KINDS or type(row['dwell']) is not int
+            or not 1 <= row['dwell'] <= 1440 or not isinstance(events, list) or not 1 <= len(events) <= 3
+            or any(v not in EVENTS for v in events) or len(events) != len(set(events))):
+        raise ValueError('Check the name, craft type, minutes, and alerts.')
+    points = row['points']
+    if not isinstance(points, list) or not 3 <= len(points) <= 65:
+        raise ValueError('Use 3 to 64 points.')
+    for pair in points:
+        if not isinstance(pair, list) or len(pair) != 2 or any(type(v) not in (int, float) or abs(v) > 180 for v in pair):
+            raise ValueError('Check each point.')
+        point(pair)
+    if points[0] == points[-1]:
+        points = points[:-1]
+    xs = [p[0] for p in points]
+    if (not 3 <= len(points) <= 64 or len(set(map(tuple, points))) != len(points)
+            or max(xs) - min(xs) >= 180):
+        raise ValueError('Use distinct points on one side of the date line.')
+    edges = list(zip(points, points[1:] + points[:1]))
+    for i, (a, b) in enumerate(edges):
+        if abs(_line(a, b, points[i-1])) < 1e-12:
+            raise ValueError('Remove points on the same line.')
+        for c, d in edges[i+2:]:
+            if a == d:
+                continue
+            if (_line(a, b, c) * _line(a, b, d) <= 0 and _line(c, d, a) * _line(c, d, b) <= 0
+                    and all(max(min(x, y), min(u, v)) <= min(max(x, y), max(u, v))
+                            for x, y, u, v in zip(a, b, c, d))):
+                raise ValueError('Use a polygon without crossings.')
+    return dict(row, points=points)
+
+
+def rules(slug):
+    try:
+        rows = json.loads(_read(_path(slug), 65536))
+    except FileNotFoundError:
+        rows = []
+    if not isinstance(rows, list) or len(rows) > 12:
+        raise ValueError('Use up to 12 areas.')
+    result = [_rule(row) for row in rows]
+    if len(set(r['name'] for r in result)) != len(rows):
+        raise ValueError('Use a different name for each area.')
+    return {'rules': result}
+
+
+def change(slug, request):
+    if not isinstance(request, dict):
+        raise ValueError('Check the area request.')
+    with LOCK:
+        areas = rules(slug)['rules']
+        keep = [r for r in areas if r['name'] != request.get('name')]
+        if request.get('action') == 'save':
+            keep.append(_rule({k: v for k, v in request.items() if k != 'action'}))
+        elif request.get('action') != 'remove' or set(request) != {'action', 'name'} or len(keep) == len(areas):
+            raise ValueError('Select an existing area.')
+        raw = encode(keep).encode('ascii')
+        if len(keep) > 12 or len(raw) > 65536:
+            raise ValueError('Reduce the number or size of the areas.')
+        write_file(_path(slug), raw)
+        return {'rules': keep}
+
+
+def _advance(state, inside, report, rule):
+    prev = state.get('last')
+    if prev and report['time'] <= prev['time']:
+        return
+    state['last'] = report
+    if inside != state.get('side'):
+        state.update(side=inside, first=report, before=prev, dwell=False)
+        return
+    stable = state.get('stable')
+    state['stable'] = inside
+    if stable is not None and stable != inside:
+        return 'entry' if inside else 'exit'
+    if inside and not state['dwell'] and report['time'] - state['first']['time'] >= rule['dwell'] * 60:
+        state['dwell'] = True
+        return 'dwell'
+
+
+def _areas(db, region, data, now, result):
+    slug = region['id']
+    db.execute('CREATE TABLE IF NOT EXISTS area_state (region TEXT, rule TEXT, stamp INTEGER, body TEXT, '
+               'PRIMARY KEY(region, rule))')
+    saved = dict(db.execute('SELECT rule,body FROM area_state WHERE region=? AND stamp BETWEEN ? AND ?',
+                            (slug, now - WEEK, now)))
+    db.execute('DELETE FROM area_state WHERE region=?', (slug,))
+    configured = rules(slug)['rules']
+    if not configured:
+        return
+    sources = data.get('sources', [])
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews'").fetchone():
+        policy = visibility(db, region, sources, data)
+    else:
+        policy = digest(encode([region, sorted(s['id'] for s in sources)]).encode())
+    samples = {}
+    failed = {s['id'] for s in sources if s.get('error')}
+    for row in data['events']:
+        kind, identity = row.get('category'), row.get('identity')
+        if (kind not in GAP or row.get('metric') != 'transport' or not identity or identity.strip().lower() in ('', 'unknown')
+                or row.get('stale') or row.get('last_seen') or row.get('status') == 'hidden'
+                or row['source'] in failed or not 0 <= now - row['time'] <= GAP[kind]):
+            continue
+        key = kind + '/' + identity.strip().upper()
+        if row.get('geometry', {}).get('type') == 'Point':
+            samples[key] = row if key not in samples else None
+    alerts, visits = [], []
+    for rule in configured:
+        key = digest(encode([policy, rule]).encode('ascii'))
+        record = json.loads(saved.get(key, '{}'))
+        previous = record.get('tracks', {})
+        tracks = {}
+        port = rule['kind'] in PORTS
+        kind = 'maritime' if port else rule['kind']
+        calls = [c for c in record.get('calls', []) if now - WEEK <= c['end']['time'] <= now]
+        log = [e for e in record.get('log', []) if now - WEEK <= e['time'] <= now]
+        ring = rule['points'] + rule['points'][:1]
+        shape = dict(type='Polygon', coordinates=[ring])
+        lon, lat = zip(*ring)
+        left, right, bottom, top = min(lon), max(lon), min(lat), max(lat)
+        for craft, row in samples.items():
+            if not row or kind not in ('both', row['category']):
+                continue
+            state = previous.get(craft, {})
+            xy = row['geometry']['coordinates']
+            near = left <= xy[0] <= right and bottom <= xy[1] <= top
+            if near and any(_touch(a, b, xy) for a, b in zip(ring, ring[1:])):
+                continue
+            report = dict(time=row['time'], source=row['source'], point=xy)
+            if report['time'] - state.get('last', report)['time'] > GAP[row['category']]:
+                state = {}
+            event = _advance(state, near and contains(shape, xy), report, rule)
+            if event in rule['events']:
+                start = state['first'] if event == 'dwell' else state['before']
+                log.append(dict(name=rule['name'], identity=row['identity'], event=event,
+                                time=report['time'], start=start, end=report))
+            tracks[craft] = state
+        log = sorted(log, key=lambda a: a['time'])[-48:]
+        alerts.extend(log)
+        db.execute('INSERT INTO area_state VALUES(?,?,?,?)', (slug, key, now, encode(dict(tracks=tracks, log=log, calls=calls))))
+    result['alerts'] = sorted(alerts, key=lambda a: -a['time'])[:48]
+    result['areas'] = [r['name'] for r in configured]
+
+
+def update(db, region, data, now):
+    result = {}
+    data.pop('analysis', None)
+    with db:
+        _areas(db, region, data, now, result)
+    if result:
+        data['analysis'] = result

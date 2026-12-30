@@ -111,6 +111,12 @@ function paint(mark,map,width) {
   return g;
 }
 
+let readAreas = () => [];
+
+export function savedAreas() {
+  return readAreas();
+}
+
 export function mapTools({host,workspace,region,node,button,popup,getMap}) {
   const key = 'sitrep:' + new URL('./',location.href).pathname + 'marks:' + region.id;
   const overlay = vector('svg',{id:'map-marks','aria-hidden':true});
@@ -125,6 +131,9 @@ export function mapTools({host,workspace,region,node,button,popup,getMap}) {
   } catch {
     temporary = true;
   }
+  readAreas = () => marks.filter(mark => mark.kind === 'area' || mark.kind === 'path' && mark.points.length >= 3)
+    .map(mark => ({label:text(mark.kind) + ' / ' + coords(mark.points[0]),
+      points:mark.kind === 'area' ? geometry(mark).coordinates[0].slice(0,-1) : mark.points}));
   function persist() {
     try {
       if (marks.length) localStorage.setItem(key,JSON.stringify(marks));

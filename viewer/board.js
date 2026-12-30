@@ -1,3 +1,4 @@
+import {analysisMenu} from './regional.js';
 import {anomaly,circling,flagOrder,flightData,icon,registration} from './traffic.js';
 
 const label = (en,es) => document.documentElement.lang === 'es' ? es : en;
@@ -134,6 +135,8 @@ export function openBoard({node,button,popup,map,region,rows,report,actions,shar
   const shortcuts = [...actions,
     ['share-view',label('View link','Enlace'),label('Copy map settings','Copiar ajustes'),link,'M9 15l6-6M7 10l-3 3a5 5 0 0 0 7 7l3-3M17 14l3-3a5 5 0 0 0-7-7l-3 3'],
     ['map-key',label('Map key','Leyenda'),label('Symbols and keys','S\u00edmbolos y teclas'),guide,'M12 17v-6h-2m2-4v1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0']];
+  const analysis = analysisMenu({node,popup});
+  if (analysis) shortcuts.push(analysis);
   for (const [id,title,sub,fn,path] of shortcuts) {
     const item = button('',fn);
     item.id = id;
