@@ -1,0 +1,22 @@
+[project]
+name = "cheyenne"
+version = "0.0.0"
+requires-python = ">=3.9"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["poethepoet==0.37.0", "flit_core==4.2.0"]
+board = ["websockets>=14"]
+intel = ["anthropic>=2.8; python_version >= '3.10'"]
+maps = ["Pillow", "pyshp>=2.3,<3", "shapely>=2,<3"]
+checks = ["pytest==8.3.4", "pyflakes==3.2.0"]
+browser = ["playwright==1.65.2; python_version >= '3.12'"]
+desktop = [{include-group = "intel"}, "certifi", "pyinstaller>=6.10; python_version >= '3.12'"]
+
+[tool.poe]
+executor.type = "simple"
+
+[tool.poe.tasks]
+dev = "python server.py --host ${BOARD_BIND:-127.0.0.1}"
