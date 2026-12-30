@@ -5,6 +5,7 @@ const status = field('review-status');
 const utc = value => new Date(value * 1000).toISOString().slice(0,16).replace('T',' ');
 const actions = [
   ['identity','Identity'],
+  ['wind','Wind'],
 ];
 
 function element(tag,text) {
@@ -51,6 +52,28 @@ function identity(data) {
   }
 }
 
+function wind(data) {
+  output.append(element('p',data.reason),element('p','Model winds give context. They cannot establish why a route changed.'));
+  if (data.queued) output.append(element('p','Wind data requested. Select Wind again in a few minutes.'));
+  for (const [key,label] of [['actual','Recent route'],['reference','Earlier route']]) {
+    const rows = data[key];
+    if (!rows.length) continue;
+    const item = section(label,'Model wind at the selected level, in m/s. Times use UTC.');
+    for (const p of rows) {
+      const stamp = utc(p.time) + ' / ' + p.lat.toFixed(2) + ', ' + p.lon.toFixed(2);
+      const line = element('p',stamp);
+      if (Number.isFinite(p.u) && Number.isFinite(p.v)) {
+        const angle = Math.atan2(p.u,p.v) * 180/Math.PI;
+        const arrow = element('span','\u2191');
+        arrow.style.transform = 'rotate(' + angle + 'deg)';
+        line.append(' ',arrow,' ' + Math.hypot(p.u,p.v).toFixed(1) + ' m/s toward ' +
+          (Math.round(angle)+360)%360 + ' deg / ' + p.level + ' / Run ' + utc(p.run) + ' / Valid ' + utc(p.valid));
+      } else line.append(' / No matching wind field');
+      item.append(line);
+    }
+  }
+}
+
 let pending, download;
 
 function clear() {
@@ -79,6 +102,7 @@ async function run(op,label,ext) {
     status.textContent = 'Clear Anomalies only to use the full interval.';
     return;
   }
+  if (op === 'wind') opts.kind = field('kind').value;
   status.textContent = 'Reading reports...';
   try {
     const r = await fetch('./review.json?' + new URLSearchParams(opts),{

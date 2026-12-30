@@ -1,8 +1,16 @@
 from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+import base64
 import json
+import re
+import struct
 import sqlite3
 
+import common
+from meteo import CYCLE, STEP
 from . import flight_archive
+from .products import _read
 from .flight_links import observed_day, tail
 
 
@@ -77,3 +85,61 @@ def identity_history(page, *, archive=None):
             prior.update(last=stamp, count=prior['count'] + 1)
     return dict(periods=sorted(periods, key=lambda r: r['last'], reverse=True),
                 partial=bool(page.get('partial')), next=page.get('next'))
+
+
+def _grid(path, field, run, valid):
+    grid = json.loads(_read(path, 512 * 1024))
+    if (grid['field'] != field or grid['units'] != 'm/s' or grid['run'] != run or grid['valid'] != valid
+            or (grid['nx'], grid['ny'], grid['lat0'], grid['lon0'], grid['d'], grid['scale'])
+            != (360, 181, 90, 0, 1, 0.1)):
+        raise ValueError('Check the model grid and date.')
+    arrays = [base64.b64decode(grid[key], validate=True) for key in ('u', 'v')]
+    if any(len(raw) != 2 * 360 * 181 for raw in arrays):
+        raise ValueError('Check the model field size.')
+    return arrays
+
+
+def route_weather(analysis, cache=None, field='wind250'):
+    if field not in ('wind10', 'wind250'):
+        raise ValueError('Select wind10 or wind250.')
+    folder = Path(cache) if cache is not None else Path(common.CACHE) / 'meteo'
+    points = []
+    level = '10 m' if field == 'wind10' else '250 hPa'
+    result = dict(source='NOAA GFS model', level=level, units='m/s')
+    for key in ('actual', 'reference'):
+        result[key] = [dict(time=t, lon=x, lat=y) for t, x, y in analysis.get(key, [])]
+        points.extend(result[key])
+    choices = {}
+    if points and folder.is_dir() and folder.absolute() == folder.resolve():
+        for index, path in enumerate(folder.glob(field + '_*_f???.json')):
+            if index >= 80:
+                break
+            match = re.fullmatch(field + r'_([0-9]{10})_f([0-9]{3})\.json', path.name)
+            if not match:
+                continue
+            try:
+                at = datetime.strptime(match[1], '%Y%m%d%H').replace(tzinfo=timezone.utc)
+                run = int(at.timestamp())
+                valid = run + 3600 * int(match[2])
+                if run % CYCLE or valid % STEP:
+                    continue
+                candidates = [i for i, p in enumerate(points)
+                              if run <= p['time'] and abs(valid - p['time']) <= STEP // 2]
+                if not candidates:
+                    continue
+                arrays = _grid(path, field, at.strftime('%Y-%m-%dT%H:%M:%SZ'),
+                               datetime.fromtimestamp(valid, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+                for i in candidates:
+                    point = points[i]
+                    score = (abs(valid - point['time']), -run, valid)
+                    if i in choices and choices[i] <= score:
+                        continue
+                    cell = round(90 - point['lat']) * 360 + round(point['lon']) % 360
+                    u, v = (struct.unpack_from('<h', array, cell * 2)[0] for array in arrays)
+                    if max(abs(u), abs(v)) <= 2000:
+                        choices[i] = score
+                        point.update(run=run, valid=valid, level=level, u=u/10, v=v/10)
+            except (OSError, OverflowError, TypeError, ValueError, KeyError, RecursionError):
+                continue
+    result['missing'] = len(points) - len(choices)
+    return result

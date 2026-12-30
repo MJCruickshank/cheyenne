@@ -225,3 +225,5 @@ def test_flight_review(reader):
     assert request(url + 'other', headers=headers)[0] == 400
     status, raw, _ = request(url + 'identity', headers=headers)
     assert status == 200 and json.loads(raw)['periods'][0]['registration'] == 'C-ABCD'
+    status, raw, _ = request(url + 'wind&kind=tail', headers=headers)
+    assert status == 200 and 'actual' in json.loads(raw)

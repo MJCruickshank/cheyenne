@@ -233,3 +233,5 @@ Use `--history` to include search areas. Select Search coverage in Layers and op
 Open Layers and select Replay. Step through hourly samples from the last 72 hours or select Play. Select Live to see current reports.
 
 Open Identity in the flight log to compare dates, aircraft, and sources. A reviewed link does not identify a passenger.
+
+Select Wind to compare model estimates for two routes. A gap means that no applicable wind data is in the cache.

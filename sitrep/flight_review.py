@@ -1,3 +1,6 @@
+from pathlib import Path
+import time
+
 from . import flight_analysis, flight_archive
 from .store import encode
 
@@ -15,6 +18,11 @@ def review(archive, world, args):
         page = flight_archive.search(archive, term, limit=500, **filters)
         result = flight_analysis.identity_history(page, archive=archive)
         result['more'] = bool(page['next'])
+    elif op == 'wind':
+        from .flight_routes import compare
+        analysis = compare(Path(archive) / 'flights.db', args['kind'], term, min(end, int(time.time())))
+        result = flight_analysis.route_weather(analysis)
+        result.update(status=analysis['status'], reason=analysis['reason'])
     else:
         raise ValueError('Select a flight analysis.')
     return 'application/json', encode(result).encode('ascii')
