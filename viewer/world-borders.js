@@ -8,6 +8,7 @@ export function worldBorders(host,getView,tracking,read,draw) {
 
   function installWorldBorders() {
     const svg = $('#flat');
+    if (svg && host.dataset.loadingGlobe) return;
     const next = svg || (getView()?.camera && map);
     if (!worldGeography || !next || next === worldSurface) return;
     worldSurface = next;

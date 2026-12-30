@@ -13,6 +13,22 @@ import {$, clamp, h, hms, dmy, nightPolygon} from './util.js';
 import {flightLinks,anomaly, anomalyText, circling, countVisible, craftMatches, currentFeeds, flagOrder, flightData, lastText, optionalLayers, positions, registration, staleText, trafficLayer, trafficPosition, turnText, unclassified} from './traffic.js';
 
 const host = $('#map');
+const simple = new URLSearchParams(location.search).has('simple');
+const options = $('#world-options');
+const toggle = $('#world-toggle');
+function panel(open) {
+  document.body.classList.toggle('globe-only',!open);
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.textContent = open ? 'Hide' : 'Show';
+  options.hidden = !open;
+}
+toggle.onclick = () => panel(options.hidden);
+$('#world-regions').onclick = () => {panel(true); options.scrollTop = 0;};
+$('#world-layers').onclick = () => {
+  panel(true);
+  const top = options.getBoundingClientRect().top;
+  options.scrollTop += craft.getBoundingClientRect().top - top - 32;
+};
 const regions = [...document.querySelectorAll('#regions a')].map(link => ({
   link, code:link.dataset.code, center:[+link.dataset.lon,+link.dataset.lat], reports:[], sources:[]
 }));
@@ -27,6 +43,8 @@ $('#layers').before(craft);
 const counters = new Map();
 const drawWorldCountries = worldBorders(host,() => view,() => currentTrack,read,draw);
 const drawTraffic = trafficLayer(host, show, (locate,visible) => {
+  const counts = countVisible(visible,locate);
+  if (!currentTrack) for (const [name,n] of observationCounts) counts[name] = n;
   for (const [key,label] of counters) {
     const value = String(counts[key] || 0);
     if (label.textContent !== value) label.textContent = value;
@@ -34,6 +52,8 @@ const drawTraffic = trafficLayer(host, show, (locate,visible) => {
 },drawWorldCountries);
 const origin = regions.length === 1 ? regions[0].center : [0,20];
 let points = [], traffic = new Map(), view;
+const observationCounts = new Map();
+let observations = [], expiresAt = Infinity;
 const limits = h('div',{id:'world-limits'});
 host.append(limits);
 let showLimits = true, limitsExpire = Infinity;
@@ -103,6 +123,18 @@ function show(id, ids, detailsOnly = false) {
   }
   detailRegions = new Set(group.map(row => row.region));
   group.sort((a,b) => flagOrder(b) - flagOrder(a));
+  let index = 0;
+  const more = h('button',{id:'world-more',onclick:append});
+  function append() {
+    more.remove();
+    const end = Math.min(index+24,group.length);
+    for (;index<end;index++) addReport(group[index]);
+    if (index < group.length) {
+      more.textContent = 'Show more / ' + (group.length-index) + ' left';
+      rows.append(more);
+    }
+  }
+  append();
   function addReport(row) {
     const xy = row.geometry.coordinates;
     if (row.metric === 'location') {
@@ -113,6 +145,7 @@ function show(id, ids, detailsOnly = false) {
         h('button',{onclick:() => {$('#detail').close();inspection.close();view.focus(xy);}},'Locate'),
         h('button',{onclick:() => showArea(row)},'Nearby'),
         h('a',{href:row.region.link.href},'Open ' + row.region.code)));
+      return;
     }
     const source = row.provider;
     const ship = row.category === 'maritime';
@@ -201,22 +234,42 @@ function drawLimits(width,height) {
 }
 
 function draw() {
+  if (!view || host.classList.contains('moving') || document.hidden) return;
   if (!currentTrack) area.draw(view);
   orbitView.draw();
   const w = host.clientWidth, height = host.clientHeight;
   drawLimits(w,height);
   const visible = ([x,y]) => x >= 0 && x <= w && y >= 0 && y <= height;
   const place = (x,y) => ({left:x + 'px', top:y + 'px'});
+  const pins = document.createDocumentFragment(), marks = document.createDocumentFragment();
+  observationCounts.clear();
   if (currentTrack) {
+    $('#pins').replaceChildren();
+    $('#points').replaceChildren();
     const frame = trackFrame(host,currentTrack,focusLoop);
     const occupied = view.camera ? [view.camera.reserve(frame.top)] : [];
     drawTraffic(traffic,view.project,frame.top,height-frame.bottom,null,occupied,currentTrack,view.zoomRatio());
     return;
   }
+  const clusters = [], cells = new Map();
+  const stride = Math.ceil(w/26)+3;
   for (const row of observations) {
     const p = view.project(row.geometry.coordinates);
     if (!visible(p) || p[1] < 50 || p[1] > height-16) continue;
     const [x,y] = p;
+    observationCounts.set(row.category,(observationCounts.get(row.category) || 0)+1);
+    const cell = Math.floor(y/26)*stride+Math.floor(x/26);
+    let near;
+    for (let a=-1;a<=1 && !near;a++) for (let b=-1;b<=1 && !near;b++) {
+      near = cells.get(cell+a*stride+b)?.find(c => (c.x-x)**2+(c.y-y)**2 < 676);
+    }
+    if (near) near.ids.push(row.id);
+    else {
+      const entry = {x,y,ids:[row.id],title:row.title};
+      if (!cells.has(cell)) cells.set(cell,[]);
+      cells.get(cell).push(entry);
+      clusters.push(entry);
+    }
   }
   for (const {x,y,ids,title} of clusters) {
     const many = ids.length > 1;
@@ -248,6 +301,8 @@ function draw() {
   }
   const reserved = used.map(([x,y]) => ({left:x-23,right:x+23,top:y-23,bottom:y+23}));
   if (view.camera) reserved.push(view.camera.reserve(controls.offsetTop+controls.offsetHeight+8));
+  $('#pins').replaceChildren(pins);
+  $('#points').replaceChildren(marks);
   drawTraffic(traffic,view.project,50,height-16,null,reserved,null,view.zoomRatio());
 }
 
@@ -268,6 +323,8 @@ function reportKey(row) {
 
 function refresh() {
   const now = Math.floor(Date.now()/1000);
+  expiresAt = Infinity;
+  const expire = time => { if (time > now && time < expiresAt) expiresAt = time; };
   const items = new Map();
   const credits = new Map();
   const reporting = new Set();
@@ -280,6 +337,7 @@ function refresh() {
     }
     if (region.limited) limited.add(region.code);
     for (const source of region.sources) {
+      if (source.success) expire(source.success+(source.max_age || source.interval*2+120)+1);
       if (active(source,now)) reporting.add(source.category);
       if (source.error === 'HTTP 429') limited.add(source.name);
     }
@@ -289,10 +347,14 @@ function refresh() {
       const xy = row.geometry.coordinates;
       if (!Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite) ||
           Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) continue;
+      if (!Number.isFinite(row.time)) continue;
+      if (row.time > now) {expire(row.time);continue;}
       if (row.category === 'aviation' || row.category === 'maritime' || row.ground) {
         if (row.metric !== 'transport') continue;
         row = trafficPosition(row,provider,now,region.showSavedTraffic,region.failed);
         if (!row) continue;
+        if (!row.stale && provider.max_age) expire(row.time+provider.max_age+1);
+        if (row.circling?.expires) expire(row.circling.expires+1);
         credits.set(provider.name,provider.url);
         for (const id of [...(row.feeds || []),row.comparison_feed,row.missing_feed]) {
           const feed = byId.get(id);
@@ -311,6 +373,7 @@ function refresh() {
   for (const region of regions) {
     for (const row of region.lastSeen || []) {
       if (row.expires <= now || live.has(row.identity)) continue;
+      expire(row.expires);
       const provider = region.sources.find(s => s.id === row.source);
       if (!provider) continue;
       layers.set('lastSeen','Last seen');
@@ -323,6 +386,8 @@ function refresh() {
   const matching = available.filter(row => craftMatches(row,choice));
   const included = row => !hideStale || !row.stale;
   points = matching.filter(included);
+  observations = selectedFlag ? [] : points.filter(r =>
+    r.metric !== 'transport' && r.metric !== 'location' && !disabled.has(r.category));
   inspection.sync(points);
   const flagged = {anomaly:matching.filter(anomaly),circling:matching.filter(circling)};
   const selected = (selectedFlag ? flagged[selectedFlag] : matching).filter(r =>
@@ -427,6 +492,15 @@ function refresh() {
 }
 
 async function read(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),25000);
+  try {
+    const res = await fetch(url,{signal:controller.signal,cache:'no-store',mode:'same-origin',redirect:'error'});
+    if (!res.ok) throw res;
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function load(region) {
@@ -434,6 +508,7 @@ async function load(region) {
     const url = region.link.href;
     const latest = await read(url + 'data/latest.json');
     if (latest.version !== 1 || !/^data\/snapshots\/[0-9a-f]{16}\.json$/.test(latest.snapshot)) throw Error();
+    const changed = latest.snapshot !== region.snapshot;
     if (changed) {
       const data = await read(url + latest.snapshot);
       if (data.version !== 1 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error();
@@ -449,9 +524,11 @@ async function load(region) {
       region.sources = data.sources;
       region.snapshot = latest.snapshot;
     }
+    const update = changed || region.failed || latest.generated !== region.generated;
     region.generated = latest.generated;
     region.failed = false;
     region.limited = false;
+    return update;
   } catch (error) {
     region.failed = true;
     region.limited = error.status === 429;
@@ -469,16 +546,42 @@ async function load(region) {
       }
       refresh();
     }
+    return true;
   }
 }
 
 async function reload() {
   if (loading || document.hidden) return;
   loading = true;
+  let next = 0, pending;
+  async function worker() {
+    while (next < regions.length && !document.hidden) {
+      const changed = await load(regions[next++]);
+      if (changed && !pending) pending = setTimeout(() => {
+        pending = null;
+        refresh();
+      },250);
+    }
+  }
   try {
+    await Promise.all(regions.slice(0,3).map(worker));
+    if (pending || !regions.length) refresh();
   } finally {
+    clearTimeout(pending);
     loading = false;
   }
+}
+
+let frame;
+function scheduleDraw() {
+  if (!frame) frame = requestAnimationFrame(() => {frame = null;draw();});
+}
+function moving() {
+  host.classList.add('moving');
+}
+function settled() {
+  host.classList.remove('moving');
+  scheduleDraw();
 }
 
 function flat(land) {
@@ -499,13 +602,72 @@ function flat(land) {
   lines.setAttribute('d',d);
   svg.append(coast,shade,lines);
   $('#globe').after(svg);
+  let center = [0,0], zoom = 1, start, scale, dx, dy, saved, shadeMinute, paintFrame;
   function paint() {
     scale = Math.min(svg.clientWidth/360,svg.clientHeight/180)*zoom;
     dx = svg.clientWidth/2-center[0]*scale;
     dy = svg.clientHeight/2+center[1]*scale;
     for (const el of svg.children) el.setAttribute('transform','translate(' + dx + ' ' + dy + ') scale(' + scale + ' ' + -scale + ')');
+    const minute = night ? Math.floor(Date.now()/60000) : -1;
+    if (minute !== shadeMinute) {
+      shadeMinute = minute;
+      shade.setAttribute('d',night ? path(nightPolygon(Date.now()).geometry.coordinates[0]) : '');
+    }
     lines.style.display = grid ? '' : 'none';
+    scheduleDraw();
   }
+  const fingers = new Map();
+  let dragged = false;
+  const listeners = new AbortController();
+  const events = {signal:listeners.signal};
+  function gesture() {
+    const [a,b = a] = fingers.values();
+    const {left,top,width,height} = svg.getBoundingClientRect();
+    return {x:(a[0]+b[0]-width)/2-left,y:(a[1]+b[1]-height)/2-top,
+      distance:Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))};
+  }
+  function anchor() {
+    const {x,y,distance} = gesture();
+    start = {x,y,distance,zoom,lon:center[0]+x/scale,lat:center[1]-y/scale};
+  }
+  host.addEventListener('pointerdown',e => {
+    if (e.button || !scale || !e.target.closest('#flat,#pins,#points,.traffic') || fingers.size >= 2) return;
+    dragged = fingers.size > 0;
+    fingers.set(e.pointerId,[e.clientX,e.clientY]);
+    if (e.target.isConnected && e.isTrusted) e.target.setPointerCapture(e.pointerId);
+    anchor();
+  },events);
+  host.addEventListener('pointermove',e => {
+    if (!start || !fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId,[e.clientX,e.clientY]);
+    const {x,y,distance} = gesture();
+    if (fingers.size === 1 && !host.classList.contains('moving') && Math.hypot(x-start.x,y-start.y)<4) return;
+    dragged = true;
+    moving();
+    zoom = Math.max(1,Math.min(256,start.zoom*distance/start.distance));
+    scale = Math.min(svg.clientWidth/360,svg.clientHeight/180)*zoom;
+    center = [Math.max(-180,Math.min(180,start.lon-x/scale)),Math.max(-90,Math.min(90,start.lat+y/scale))];
+    if (!paintFrame) paintFrame = requestAnimationFrame(() => {paintFrame = null;paint();});
+  },events);
+  host.addEventListener('click',e => {
+    if (!dragged || !e.detail || !e.target.closest('#pins,#points,.traffic')) return;
+    e.preventDefault();
+    e.stopPropagation();
+  },{...events,capture:true});
+  function release(e) {
+    if (!fingers.delete(e.pointerId)) return;
+    if (fingers.size) anchor();
+    else {
+      start = null;
+      if (host.classList.contains('moving')) {
+        if (paintFrame) cancelAnimationFrame(paintFrame);
+        paintFrame = null;
+        paint();
+        settled();
+      }
+    }
+  }
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) host.addEventListener(name,release,events);
   const observer = new ResizeObserver(paint);
   observer.observe(svg);
   return {
@@ -521,10 +683,24 @@ function flat(land) {
       ({center,zoom} = flatFrame(host,frame,1,base));
       paint();
     },
+    remove:() => {
+      listeners.abort();
+      if (paintFrame) cancelAnimationFrame(paintFrame);
+      observer.disconnect();
+      svg.remove();
+      settled();
+    },
     zoomRatio:() => zoom,
+    resume(xy,n) {
+      center = xy;
+      zoom = Math.max(1,Math.min(256,2**n));
+      paint();
+    },
     zoom:n => {zoom = Math.min(256,Math.max(1,zoom*2**n));paint();},
     reset() {
       start = null;
+      fingers.clear();
+      settled();
       center = [0,0];
       zoom = 1;
       paint();
@@ -543,13 +719,33 @@ async function globe(land, signal) {
   if (signal.aborted) throw Error();
   const initialZoom = () => Math.max(0,Math.log2(Math.min(host.clientWidth,host.clientHeight)/208));
   let saved;
+  const ready = initGlobe({lon:origin[0],lat:origin[1],zoom:initialZoom()},land);
+  if (matchMedia('(pointer:coarse)').matches && devicePixelRatio > 1.5) map?.setPixelRatio?.(1.5);
+  await ready;
+  if (signal.aborted) throw Error();
+  const zoom = view.zoomRatio();
+  const center = view.center();
+  if (zoom !== 1 || center[0] || center[1]) map.jumpTo({center,zoom:initialZoom()+Math.log2(zoom)});
   const camera = cameraControls(map,host,() => {
     if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
   });
+  const overlays = [...host.querySelectorAll('#pins,#points,.traffic')];
+  map.getCanvasContainer().append(...overlays);
+  map.on('movestart',moving);
+  map.on('moveend',settled);
+  map.on('resize',scheduleDraw);
+  const observer = new ResizeObserver(() => map.resize());
+  observer.observe(host);
   map.on('webglcontextlost',() => {
+    const center = map.getCenter().toArray();
+    const zoom = map.getZoom()-initialZoom();
+    observer.disconnect();
+    $('#controls').before(...overlays);
     camera.remove();
     map.remove();
     view = flat(land);
+    settled();
+    flatMode();
     if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
     else view.resume(center,zoom);
   });
@@ -583,7 +779,22 @@ async function globe(land, signal) {
   };
 }
 
+function flatMode() {
+  const mode = $('#world-mode');
+  mode.href = './';
+  mode.textContent = simple ? 'Use globe' : 'Flat map in use / Try the globe again';
+  delete host.dataset.loadingGlobe;
+  scheduleDraw();
+}
+
 async function start() {
+  if (!simple) host.dataset.loadingGlobe = 'true';
+  let land;
+  try {
+    land = await read('./world-assets/land.geojson');
+  } catch {
+    land = {type:'MultiPolygon',coordinates:[]};
+  }
   view = flat(land);
   $('#controls').hidden = false;
   for (const id of ['grid','night']) {
@@ -619,6 +830,7 @@ async function start() {
   };
   view.paint();
   setInterval(() => {if (!document.hidden) view.paint();},60000);
+  if (simple) return flatMode();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(),8000);
   try {
@@ -626,10 +838,12 @@ async function start() {
     const board = await Promise.race([globe(land,controller.signal),cancel]);
     view.remove();
     view = board;
+    delete host.dataset.loadingGlobe;
     if (currentTrack) view.fit(trackFrame(host,currentTrack,focusLoop));
     else view.paint();
   } catch {
     map?.remove();
+    flatMode();
   } finally {
     clearTimeout(timer);
   }
@@ -637,6 +851,9 @@ async function start() {
 
 function tick() {
   const now = Date.now();
+  if (document.hidden) return;
+  if (now >= expiresAt*1000 && !host.classList.contains('moving')) refresh();
+  if (now >= limitsExpire*1000 && view) scheduleDraw();
   $('#clock-time').textContent = hms(now);
   $('#clock-date').textContent = dmy(now);
 }
@@ -648,4 +865,11 @@ tick();
 setInterval(tick,1000);
 reload();
 setInterval(reload,30000);
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) return;
+  tick();
+  if (view?.camera) map.resize();
+  settled();
+  reload();
+});
 start().catch(() => {$('#attribution').textContent = 'Map unavailable. Select a region.';});

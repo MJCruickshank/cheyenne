@@ -47,6 +47,7 @@ export function worldImagery(host,getView) {
 
   function connect() {
     const svg = $('#flat');
+    if (svg && host.dataset.loadingGlobe) return;
     const next = svg || (getView()?.camera && map);
     if (!next || next === surface) return;
     surface = next;
@@ -87,5 +88,6 @@ export function worldImagery(host,getView) {
   }
   button.onclick = () => select(!enabled);
   $('#reset').addEventListener('click',() => select(true));
+  new MutationObserver(connect).observe(host,{childList:true,attributes:true,attributeFilter:['data-loading-globe']});
   connect();
 }

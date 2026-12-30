@@ -122,3 +122,30 @@ body.inspecting #area-line,body.inspecting #area-surface{display:none}
 #world-limits svg.in-force{stroke:#ff786f;fill:#ff786f28;stroke-width:2.5;stroke-dasharray:7 5}
 #world-limits a{position:absolute;transform:translate(-50%,-50%);z-index:4;display:flex;align-items:center;padding:0 10px;min-height:44px;background:#0c1a28f5;border:1px dashed #9cb4c8;border-radius:12px;white-space:nowrap;pointer-events:auto;font:500 11px var(--mono);color:#e2eef5;text-transform:none;text-decoration:none}
 #world-limits a.in-force{background:#351923f5;color:#ffd2ce;border-color:#ff786f}
+
+#map :is(.vehicle,.observation,.region-pin){touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#map.moving :is(.traffic,.track-overview,.track-overlay,#world-countries,#points,#pins,#area-line,#world-limits,#orbit-layer,#sky-layer){visibility:hidden}
+#map #globe .maplibregl-canvas-container,#map #globe canvas{touch-action:none}
+#world-options{overscroll-behavior:contain}
+#world-menu{display:flex;gap:0;min-height:44px;padding:0}
+#world-menu button{flex:1 1 auto;padding:0 6px;white-space:nowrap}
+#world-menu button+button{border-left:1px solid var(--line)}
+#world-menu #world-toggle{color:var(--ink)}
+body.globe-only{--side:0px}
+body.globe-only #reports{width:294px;height:auto;bottom:auto}
+@media(max-width:820px){
+  body.globe-only{--mobile:calc(46px + env(safe-area-inset-bottom))}
+  body.globe-only #reports{width:100%;bottom:0}
+  #reports{backdrop-filter:none;background:var(--panel-solid)}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #world-menu button{padding-inline:3px;font-size:11px}
+  #reports{padding-left:env(safe-area-inset-left)}
+  body.globe-only{--mobile:0px}
+  body.globe-only #reports{width:calc(220px + env(safe-area-inset-left));bottom:auto}
+  #controls{margin-right:env(safe-area-inset-right)}
+}
+@media(max-width:370px){
+  #world-menu button{padding-inline:3px;font-size:11px}
+  #topbar .brand-sub{display:none}
+}

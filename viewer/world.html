@@ -44,6 +44,11 @@
   <div id="attribution">Natural Earth</div>
 </main>
 <aside id="reports" class="panel">
+  <div class="panel-head" id="world-menu">
+    <button id="world-regions" aria-controls="world-options">Regions {count}</button>
+    <button id="world-layers" aria-controls="world-options">Layers</button>
+    <button id="world-toggle" aria-controls="world-options" aria-expanded="true">Hide</button>
+  </div>
   <div class="panel-body" id="world-options">
     <div id="area-tools" hidden>
       <button id="area-draw" aria-pressed="false">Draw area</button>
@@ -55,6 +60,7 @@
     <nav id="regions" aria-label="Open a region">{links}</nav>
     <div class="panel-head"><span>Map layers</span></div>
     <div id="layers" aria-label="Map layers"></div>
+    <a id="world-mode" href="?simple">Use flat map</a>
     <div id="status" role="status">Loading published reports...</div>
   </div>
 </aside>

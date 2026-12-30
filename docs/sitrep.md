@@ -209,6 +209,12 @@ Save each GeoJSON Feature as `.cache/sitrep/airspace/ID/CODE.geojson`.
 Use a Polygon or MultiPolygon with `code`, `name`, `attribution`, and an HTTPS `url` in `properties`.
 Check the FAA notice for the applicable flights and exceptions.
 
+**Globe controls**
+
+Select **Hide** to expand the map.
+If the globe does not start, select **Use flat map**.
+Move two fingers apart to enlarge the flat map.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.

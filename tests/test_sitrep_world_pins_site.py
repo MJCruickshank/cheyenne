@@ -34,6 +34,16 @@ def test_close_region_pins(site, monkeypatch, suffix):
             page.locator('#flat').wait_for(state='detached')
         pins = page.locator('#pins .region-pin')
         api.expect(pins).to_have_count(2)
+        api.expect(page.locator('#world-mode')).to_have_text('Use globe' if suffix else 'Use flat map')
+        options = page.locator('#world-options')
+        size = page.locator('#map').bounding_box()['height']
+        page.locator('#world-toggle').tap()
+        api.expect(options).to_be_hidden()
+        assert page.locator('#map').bounding_box()['height'] > size
+        page.locator('#world-layers').tap()
+        api.expect(options).to_be_visible()
+        page.locator('#world-regions').tap()
+        api.expect(page.locator('#area-draw')).to_be_visible()
         for width, height in [(390, 750), (320, 568), (844, 390)]:
             page.set_viewport_size(dict(width=width, height=height))
             page.locator('#reset').tap()
