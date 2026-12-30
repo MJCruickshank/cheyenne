@@ -247,3 +247,5 @@ Open Notice revisions to compare two versions. Read the original notice before f
 Select ADS-B comparison to compare positions and altitudes from two sources. Circles and crosses identify the sources.
 
 Select Approaches to find a descent, a climb, and a second descent. The track cannot establish a go-around.
+
+Use separate area rules for an anchorage and a berth. Port calls show time in each area and gaps in AIS reports.

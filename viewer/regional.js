@@ -71,6 +71,8 @@ function writer(root, node, region) {
     const choice = field('shape','Area or action',null,changes);
     const name = field('name','Area name','text');
     name.maxLength = 48;
+    const kind = field('kind','Craft',null,[['both','Aircraft and ships'],['aviation','Aircraft'],['maritime','Ships'],
+      ['anchorage','Ships at an anchorage'],['berth','Ships at a berth']]);
     const dwell = field('minutes','Dwell time in minutes','number');
     Object.assign(dwell,{min:1,max:1440,value:15});
     const options = node('fieldset');
@@ -136,6 +138,20 @@ export function analysisMenu({node,popup}) {
         for (const r of [alert.start,alert.end]) {
           part.append(node('p',[when(r.time),r.source,r.point[1].toFixed(4),r.point[0].toFixed(4)].join(' / ')));
         }
+        box.append(part);
+      }
+    }
+    if (data.calls) {
+      const box = section('Port calls',data.calls.length);
+      box.append(node('p','AIS reports show time in each area. They cannot confirm that a ship was at anchor or tied to a berth.'));
+      for (const row of data.calls) {
+        const part = node('article');
+        const minutes = Math.floor((row.end.time - row.start.time)/60);
+        part.append(node('strong',[row.identity,row.name,row.kind].join(' / ')),
+          node('p',row.status + ' / ' + minutes + ' min observed'),
+          node('p',(row.entry ? 'Entry' : 'First report') + ' / ' + when(row.start.time) + ' / ' + row.start.source),
+          node('p','Last report in area / ' + when(row.end.time) + ' / ' + row.end.source));
+        if (row.checked) part.append(node('p',row.status + ' / ' + when(row.checked)));
         box.append(part);
       }
     }

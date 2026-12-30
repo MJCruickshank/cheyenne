@@ -75,3 +75,25 @@ def test_rule_validation(db):
     with pytest.raises(ValueError):
         ra.rules('../sample')
     assert not ra.rules('sample')['rules']
+
+
+def test_port_phases_and_gaps(db):
+    ra.change('sample', dict(RULE, kind='anchorage'))
+    ra.change('sample', dict(RULE, name='Quay', kind='berth', points=[[1, 0], [2, 0], [2, 1], [1, 1]]))
+    for t, x in [(100, -1), (160, -1), (220, 0.5), (280, 0.5), (340, 1.5), (400, 1.5)]:
+        calls = position(db, t, x, 'maritime')['calls']
+    quay, bay = calls
+    assert (bay['kind'], bay['status'], bay['entry']) == ('anchorage', 'Exit observed', True)
+    assert bay['end']['time'] - bay['start']['time'] == 60
+    assert (quay['kind'], quay['status']) == ('berth', 'In area')
+    calls = position(db, 2000, 1.5, 'maritime')['calls']
+    assert calls[0]['status'] == 'AIS gap' and calls[0]['end']['time'] == 400
+    calls = position(db, 2060, 1.5, 'maritime')['calls']
+    assert len(calls) == 3 and not calls[0]['entry']
+    assert calls[0]['start']['time'] == 2000
+
+
+def test_no_aircraft_in_port_calls(db):
+    ra.change('sample', dict(RULE, kind='berth'))
+    for t in (100, 200, 300):
+        assert not position(db, t, 0.5)['calls']

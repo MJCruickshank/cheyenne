@@ -117,6 +117,17 @@ def _advance(state, inside, report, rule):
         return 'dwell'
 
 
+def _visit(state, rule, row, event, calls):
+    if event == 'exit' and 'visit' in state:
+        calls.append(dict(state.pop('visit'), status='Exit observed', checked=state['first']['time']))
+    if not state['side'] or not state.get('stable'):
+        return
+    if 'visit' not in state:
+        state['visit'] = dict(name=rule['name'], kind=rule['kind'], identity=row['identity'],
+                              start=state['first'], entry=event == 'entry')
+    state['visit']['end'] = state['last']
+
+
 def _areas(db, region, data, now, result):
     slug = region['id']
     db.execute('CREATE TABLE IF NOT EXISTS area_state (region TEXT, rule TEXT, stamp INTEGER, body TEXT, '
@@ -169,14 +180,25 @@ def _areas(db, region, data, now, result):
             if report['time'] - state.get('last', report)['time'] > GAP[row['category']]:
                 state = {}
             event = _advance(state, near and contains(shape, xy), report, rule)
+            if port:
+                _visit(state, rule, row, event, calls)
             if event in rule['events']:
                 start = state['first'] if event == 'dwell' else state['before']
                 log.append(dict(name=rule['name'], identity=row['identity'], event=event,
                                 time=report['time'], start=start, end=report))
             tracks[craft] = state
+        if port:
+            for craft, prev in previous.items():
+                if 'visit' in prev and prev is not tracks.get(craft):
+                    calls.append(dict(prev['visit'], status='AIS gap', checked=now))
+            calls = sorted(calls, key=lambda c: c['end']['time'])[-48:]
+            visits.extend(calls)
+            visits.extend(dict(s['visit'], status='In area') for s in tracks.values() if 'visit' in s)
         log = sorted(log, key=lambda a: a['time'])[-48:]
         alerts.extend(log)
         db.execute('INSERT INTO area_state VALUES(?,?,?,?)', (slug, key, now, encode(dict(tracks=tracks, log=log, calls=calls))))
+    if any(r['kind'] in PORTS for r in configured):
+        result['calls'] = sorted(visits, key=lambda c: -c['end']['time'])[:48]
     result['alerts'] = sorted(alerts, key=lambda a: -a['time'])[:48]
     result['areas'] = [r['name'] for r in configured]
 
