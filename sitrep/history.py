@@ -58,7 +58,9 @@ def coverage(db, region, sources, now):
 
 
 def enrich(db, region, sources, data, now):
+    from .baselines import compare
     data['coverage'] = coverage(db, region, sources, now)
+    data['baselines'] = compare(db, region, sources, data, now)
 
 
 def visibility(db, region, sources, data):

@@ -57,6 +57,19 @@ export function searchCoverage(host,node) {
       line.dataset.status = row.status;
       box.append(line);
     }
+    if (snapshot.baselines?.length) {
+      box.append(node('h3','Regional activity'),node('p','Last complete hour and up to eight weeks at the same local time and weekday.'));
+      for (const row of snapshot.baselines) {
+        const status = {limited:'Insufficient history',gap:'Coverage gap',high:'Above range',low:'Below range',typical:'Typical'};
+        const label = row.category === 'aviation' ? 'Aircraft' : 'Ships';
+        box.append(node('p',[label,stamp(row.time),row.count,status[row.status]].join(' / ')));
+        if (row.status !== 'gap') {
+          const values = [row.samples + ' comparable hours'];
+          if (row.range) values.push('Range ' + row.range.join(' to '),'Median ' + row.median,'MAD ' + row.mad);
+          box.append(node('p',values.join(' / '),'mini'));
+        }
+      }
+    }
     return box;
   }
   return {draw,controls,details,reset() {on = false;draw(null);}};
