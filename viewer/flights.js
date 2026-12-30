@@ -41,6 +41,7 @@ async function request(args,body) {
   const options = {mode:'same-origin',cache:'no-store',redirect:'error'};
   if (body) Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const response = await fetch(body ? 'change.json' : 'data.json?' + new URLSearchParams(args),options);
+  if (response.status === 401 || response.status === 403) window.dispatchEvent(new Event('access-denied'));
   if (response.status === 401) {
     throw Error('Sign in again.');
   }
@@ -193,3 +194,7 @@ setInterval(() => {
     run(async () => { await watches(); return status; });
   }
 },60000);
+
+window.addEventListener('access-denied',() => {
+  for (const id of ['reports','watches','analysis']) $(id).replaceChildren();
+});

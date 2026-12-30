@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--limit', type=int, help='Show 1 to 1000 reports.')
     parser.add_argument('--before', help='Use the next cursor from the previous page.')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--identities', action='store_true', help='List dated identifiers by aircraft and source.')
     mode.add_argument('--case', action='store_true', help='Print the records and their SHA-256 digest as JSON.')
     mode.add_argument('--approaches', action='store_true', help='Find possible go-arounds in the selected reports.')
     mode.add_argument('--pairs', action='store_true', help='Compare reports from two sources by time.')
@@ -44,6 +45,8 @@ def main():
                                          end=args.end,
                                          region=args.region, anomalies=args.anomalies,
                                          limit=200 if args.limit is None else args.limit, before=args.before)
+            if args.identities:
+                page = flight_analysis.identity_history(page, archive=args.archive)
         print(json.dumps(page, ensure_ascii=True, allow_nan=False))
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.error(str(error))

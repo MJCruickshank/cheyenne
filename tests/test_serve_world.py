@@ -211,3 +211,17 @@ def test_flight_log_on_a_phone(reader):
         assert json.loads(download.value.path().read_bytes())['evidence']['record_count'] == 1
         assert not errors
         browser.close()
+
+
+def test_flight_review(reader):
+    site, users, request, _ = reader
+    headers = auth('reader', users['reader'])
+    now = int(time.time())
+    with closing(connect(site.root.parent / 'source.db')) as db:
+        flight_archive.record(site.archive, db, 'xx', dict(events=[aircraft(time=now)]), now)
+    url = web.FLIGHTS + 'review.json?q=C-ABCD&start=0&end=' + str(now) + '&op='
+    assert request(url + 'identity')[0] == 401
+    assert request(url + 'identity&q=other', headers=headers)[0] == 400
+    assert request(url + 'other', headers=headers)[0] == 400
+    status, raw, _ = request(url + 'identity', headers=headers)
+    assert status == 200 and json.loads(raw)['periods'][0]['registration'] == 'C-ABCD'

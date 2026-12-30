@@ -1,0 +1,11 @@
+#flight-review { padding: .8rem 1rem; border: 1px solid #456274; border-radius: .75rem; background: #0e202e; margin-block: .8rem; }
+#flight-review > summary { color: #b6ede8; font-weight: 600; min-height: 2rem; cursor: pointer; }
+.review-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.review-actions button, #review-results a { min-height: 44px; padding: .55rem; }
+#review-status { color: #ffe2aa; }
+#review-results { overflow-wrap: anywhere; max-height: 55vh; overflow-y: auto; }
+#review-results p { margin: .45rem 0; font-variant-numeric: tabular-nums; }
+#review-results span { display: inline-block; font-size: 1.4rem; }
+#review-results svg { width: 100%; background: #06121a; }
+#review-results path { stroke: #77dcf0; stroke-width: 1.4; fill: none; }
+#review-results path + path { stroke: #ffcd8a; }

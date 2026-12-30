@@ -82,6 +82,8 @@ def reviewed(records):
         if start > end or checked > today or dates != [d.isoformat() for d in (start, end, checked)]:
             continue
         link = {k: item[k] for k in ('label', 'source', 'url', 'date', 'from', 'through')}
+        if item.get('relationship') == 'owner':
+            link['relationship'] = 'owner'
         yield key, reg, dict(link, status='confirmed')
 
 

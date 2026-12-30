@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS lookup (
     PRIMARY KEY(term, observed, item)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS by_item ON lookup(item);
+CREATE TABLE IF NOT EXISTS report_links (
+    item INTEGER PRIMARY KEY REFERENCES reports(id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS limits (
     id INTEGER PRIMARY KEY, days INTEGER NOT NULL, capped INTEGER NOT NULL
 );
@@ -192,6 +196,8 @@ def _save(db, item, changes=None, links=None):
     else:
         ident = db.execute('INSERT INTO reports(observed,fingerprint,body) VALUES(?,?,?)',
                            (when, token, zlib.compress(_encode(item), 1))).lastrowid
+        if links and not item['backfill'] and not item.get('registration_conflict') and item['recorded_at'] - when <= 120:
+            db.execute('INSERT INTO report_links VALUES(?,?)', (ident, encode(links)))
     terms = set(_terms(item))
     db.executemany('INSERT OR IGNORE INTO lookup VALUES(?,?,?)',
                    ((term, when, ident) for term in terms))
