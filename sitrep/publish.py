@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 
 import common
+from . import flight_archive
 from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
@@ -123,6 +124,7 @@ def locations(region, bounds):
 def check_output(output):
     output = Path(output)
     target = output.resolve()
+    flight_archive.check_output(target)
     cache = Path(common.CACHE).resolve()
     if target.is_relative_to(cache) or cache.is_relative_to(target):
         raise ValueError('Keep the cache and the output in separate directories.')
@@ -139,8 +141,12 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     now = int(time.time()) if now is None else now
     output = Path(output)
     check_output(output)
+    if world:
+        flight_archive.check_output(output.parent)
     data = snapshot(db, region, sources, now)
     attach(data, output.parent if world else output, flight_groups, flight_confirmations)
+    if save_flights:
+        flight_archive.record(flight_archive.directory(), db, region['id'], data, now, backfill=backfill)
     if detections is not None:
         from .detections import load_detections
         data['detections'] = load_detections(detections, data['region']['bbox'], output)

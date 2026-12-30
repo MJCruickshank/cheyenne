@@ -175,6 +175,16 @@ Run `python3 tools/sync_world.py --source DIR --host HOST --path DIR` with a tru
 
 Run `python3 tools/collect_regions.py PROFILE ...` from one timer per state directory. Use `--activity FILE` to pause after two minutes without a file update.
 
+**Flight archive**
+
+Use `publish.py --flight-archive` to save reports outside the site for up to 180 days or 2 GiB.
+Use a registration, ICAO address, or callsign and Unix times in UTC.
+Use one registration or ICAO address with `--case` to save the records and their SHA-256 digest as JSON. Case JSON keeps full reports. They can include data from other times or regions.
+
+```sh
+python3 tools/flight_log.py ID --start S --end E
+```
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
