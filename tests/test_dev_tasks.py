@@ -122,3 +122,33 @@ def test_do_not_mount_a_link(tmp_path):
     (tmp_path / 'dist').symlink_to(tmp_path, target_is_directory=True)
     result, calls = make_dev(tmp_path, task='static')
     assert result.returncode != 0 and not calls
+
+
+def test_flit_artifacts(tmp_path, monkeypatch):
+    from tarfile import open as open_tar
+    from zipfile import ZipFile
+    pytest.importorskip('flit_core')
+    from tools.flit_build import build_sdist, build_wheel
+    files = ['LICENSE', 'pyproject.toml', 'tools/flit_build.py', 'tools/cheyenne_cli.py',
+             'tools/prepare_imagery.py', 'web/index.html', 'server.py', 'publish.py', 'regions/jamaica.json']
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, tmp_path / name)
+    for name in ('web/private.txt', 'web/.env', 'web/example.key', 'web/cert.pem'):
+        (tmp_path / name).touch()
+        files.append(name)
+    (tmp_path / 'web/untracked.js').touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('CHEYENNE_PACKAGE_FILES', '\n'.join(files))
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
+    first = tmp_path / 'first'
+    second = tmp_path / 'second'
+    first.mkdir()
+    second.mkdir()
+    for build in (build_sdist, build_wheel):
+        a = first / build(str(first))
+        b = second / build(str(second))
+        assert a.read_bytes() == b.read_bytes()
+    with ZipFile(a) as wheel, open_tar(next(first.glob('*.tar.gz'))) as source:
+        for names in (wheel.namelist(), source.getnames()):
+            assert [Path(n).name for n in names if '/web/' in n] == ['index.html']

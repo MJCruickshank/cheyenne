@@ -27,6 +27,7 @@ case "$task" in
     prepare-map|collect|regional|static) dirs='.cache .cache/sitrep data data/sitrep dist dist/world' ;;
     accounts|serve) dirs='private private/reader dist dist/world' ;;
     deploy) dirs='private private/transfer dist dist/world' ;;
+    package) dirs='dist dist/python' ;;
     desktop) dirs='desktop desktop/dist' ;;
     *) dirs='' ;;
 esac
@@ -72,6 +73,11 @@ if [ "$task" = bootstrap ]; then exit 0; fi
 
 set -- --rm --pull=never --read-only --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges
 case "$task" in
+    package)
+        mkdir -p dist/python
+        files=$(git ls-files -- '*.py' web viewer regions LICENSE pyproject.toml)
+        set -- "$@" --network=none --env SOURCE_DATE_EPOCH --env "CHEYENNE_PACKAGE_FILES=$files" \
+            --volume "$PWD/dist/python:/work/dist/python:Z" ;;
     test|desktop-test)
         set -- "$@" --network=none --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=768m ;;
     browser)

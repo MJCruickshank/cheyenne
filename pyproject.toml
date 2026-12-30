@@ -1,7 +1,21 @@
+[build-system]
+requires = ["flit_core==4.2.0"]
+build-backend = "flit_build"
+backend-path = ["tools"]
+
 [project]
 name = "cheyenne"
 version = "0.0.0"
 requires-python = ">=3.9"
+description = "View the Earth observation board and publish regional maps."
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+cheyenne = "cheyenne:main"
+
+[tool.flit.sdist]
+include = ["tools/flit_build.py"]
 
 [tool.uv]
 package = false
@@ -20,6 +34,7 @@ executor.type = "simple"
 shell_interpreter = "sh"
 
 [tool.poe.tasks]
+package = "uv build --no-build-isolation --offline --out-dir dist/python"
 dev = "python server.py --host ${BOARD_BIND:-127.0.0.1}"
 lint = { shell = "python -m pyflakes *.py tests" }
 unit = "python -m pytest -p no:cacheprovider -m 'not browser' -q"

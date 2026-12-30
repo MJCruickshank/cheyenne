@@ -273,3 +273,6 @@ For a repeat build, use the same inputs and an empty output directory. Set `SOUR
 Use `make accounts` once. Put `cert.pem` and `key.pem` in `private/reader`. Use `make serve` to start the local HTTPS server on port 8443.
 
 For Podman, put `id_ed25519` and `known_hosts` in `private/transfer`. With local uv, install rsync and configure SSH. Use `make deploy HOST=user@host DEST=path` to send the site.
+
+Use `make package` in a Git checkout to build the Flit source archive and wheel in `dist/python`.
+Use `cheyenne` for the board and `cheyenne publish` for a regional export.
