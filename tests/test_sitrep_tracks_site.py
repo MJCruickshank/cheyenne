@@ -130,3 +130,23 @@ def test_selected_track(site, monkeypatch, suffix):
         api.expect(card).to_be_hidden()
         assert not errors
         browser.close()
+
+
+@pytest.mark.browser
+def test_nearby_at_replay_time(site, monkeypatch):
+    api = pytest.importorskip('playwright.sync_api')
+    directory, url = site
+    track_site(directory, monkeypatch, replay_at=1700002800)
+    with api.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        page.goto(url + 'xx/?simple')
+        page.locator('#layers').tap()
+        page.locator('#open-replay').tap()
+        page.locator('#replay output').filter(has_text='Replay').wait_for()
+        page.locator('.vehicle.circling').tap()
+        page.locator('#track-card .track-nearby').tap()
+        report = page.locator('.nearby-report[data-kind=fire_power]')
+        api.expect(report).to_contain_text('7 MW')
+        api.expect(report).to_contain_text('1 min ago')
+        browser.close()

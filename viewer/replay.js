@@ -61,3 +61,92 @@ export function searchCoverage(host,node) {
   }
   return {draw,controls,details,reset() {on = false;draw(null);}};
 }
+
+export function replayControls({node,button,read,show,failed}) {
+  const panel = node('section');
+  panel.id = 'replay';
+  panel.hidden = true;
+  panel.setAttribute('aria-label','Replay');
+  const label = node('output');
+  label.setAttribute('aria-live','polite');
+  const slider = node('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.setAttribute('aria-label','Sample time in UTC');
+  const previous = button('Prev',() => step(-1));
+  const next = button('Next',() => step(1));
+  const play = button('Play',toggle);
+  const live = button('Live',() => {reset();show(null);});
+  live.id = 'replay-live';
+  panel.append(label,slider,previous,play,next,live);
+  document.querySelector('main').before(panel);
+  let rows = [], index = -1, timer, playing = false, sequence = 0;
+  function pause() {
+    clearTimeout(timer);
+    playing = false;
+    play.textContent = 'Play';
+  }
+  function toggle() {
+    if (playing) return pause();
+    playing = true;
+    play.textContent = 'Pause';
+    jump(index + 1 >= rows.length ? 0 : index + 1);
+  }
+  function step(delta) {
+    pause();
+    jump(index + delta);
+  }
+  function stamp(row) {
+    return new Date(row.time * 1000).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+  }
+  async function jump(i) {
+    if (!rows[i]) return;
+    index = i;
+    const row = rows[i], ticket = ++sequence;
+    slider.value = String(i);
+    previous.disabled = i === 0;
+    next.disabled = i === rows.length - 1;
+    label.textContent = 'Load ' + stamp(row);
+    try {
+      const data = await read(row.snapshot);
+      if (ticket !== sequence) return;
+      if (data.version !== 1 || data.received !== row.time || !Array.isArray(data.events) ||
+          !Array.isArray(data.sources)) throw new Error();
+      show(row,data);
+      const gap = i && Math.floor(row.time/3600) > Math.floor(rows[i-1].time/3600)+1;
+      label.textContent = (gap ? 'Gap / ' : 'Replay / ') + stamp(row);
+      if (playing && !next.disabled) timer = setTimeout(() => jump(i+1),1800);
+      else pause();
+    } catch (error) {
+      if (failed(error) || ticket !== sequence) return;
+      pause();
+      label.textContent = 'No sample / ' + stamp(row);
+    }
+  }
+  slider.onchange = () => {pause();jump(Number(slider.value));};
+  slider.oninput = pause;
+  document.addEventListener('visibilitychange',() => {if (document.hidden) pause();});
+  function reset() {
+    pause();
+    ++sequence;
+    panel.hidden = true;
+    rows = [];
+    index = -1;
+  }
+  function controls(parent,history) {
+    if (!Array.isArray(history) || !history.length) return;
+    const open = button('Replay',() => {
+      if (!panel.hidden) return slider.focus();
+      rows = history.slice(-73).filter(item => Number.isSafeInteger(item?.time) && item.time > 0 &&
+        item.time <= 253402300799 && /^data\/snapshots\/[a-f0-9]{16}\.json$/.test(item.snapshot));
+      if (!rows.length) return;
+      panel.hidden = false;
+      slider.max = String(rows.length-1);
+      jump(rows.length-1);
+      slider.focus();
+    });
+    open.id = 'open-replay';
+    parent.append(open);
+  }
+  return {controls,reset};
+}

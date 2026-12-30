@@ -1,4 +1,5 @@
 import json
+import re
 
 from .regions import area_for
 from .store import PUBLIC_SOURCE, TRANSPORT, digest, encode, scope
@@ -58,3 +59,40 @@ def coverage(db, region, sources, now):
 
 def enrich(db, region, sources, data, now):
     data['coverage'] = coverage(db, region, sources, now)
+
+
+def visibility(db, region, sources, data):
+    feeds = [{k: s[k] for k in PUBLIC_SOURCE if k in s} for s in sources]
+    hidden = [key for (key,) in db.execute("SELECT id FROM reviews WHERE status='hidden' ORDER BY id")]
+    options = [region, feeds, hidden, data.get('flight_layers'), 'detections' in data]
+    return digest(encode(options).encode())
+
+
+def frames(db, region, sources, data, now, output, install):
+    db.execute('CREATE TABLE IF NOT EXISTS replay_frames (hour INTEGER PRIMARY KEY, '
+               'received INTEGER, visibility TEXT, file TEXT)')
+    policy = visibility(db, region, sources, data)
+    hour = now // 3600
+    history = []
+    with db:
+        rows = db.execute('SELECT * FROM replay_frames ORDER BY hour').fetchall()
+        for bucket, received, access, name in rows:
+            valid = re.fullmatch('data/snapshots/[a-f0-9]{16}[.]json', name)
+            path = output / name
+            if (not valid or path.is_symlink() or not path.is_file() or access != policy
+                    or not now - 3 * DAY <= received <= now):
+                db.execute('DELETE FROM replay_frames WHERE hour=?', (bucket,))
+                if valid and not path.is_symlink() and path.is_file():
+                    path.unlink()
+                continue
+            history.append(dict(time=received, snapshot=name))
+        if not history or history[-1]['time'] // 3600 < hour:
+            omit = {'history', 'products', 'trends', 'orbits'}
+            frame = {k: v for k, v in data.items() if k not in omit}
+            frame['received'] = now
+            body = encode(frame).encode()
+            name = 'data/snapshots/' + digest(body) + '.json'
+            install(output / name, body)
+            db.execute('INSERT INTO replay_frames VALUES(?,?,?,?)', (hour, now, policy, name))
+            history.append(dict(time=now, snapshot=name))
+    return history

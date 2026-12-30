@@ -178,3 +178,18 @@ def test_optional_layers(world, transfer, flags, monkeypatch):
     with pytest.raises(ValueError):
         sync_world.sync(world, 'target', 'site')
     transfer.assert_called_once()
+
+
+def test_send_only_listed_replay_frames(world, tmp_path):
+    region = world / 'xx'
+    with closing(connect(tmp_path / 'history.db')) as db:
+        publish.export(db, sample_region(), [], region, history=True, world=True)
+    latest = json.loads((region / 'data/latest.json').read_bytes())
+    report = json.loads((region / latest['snapshot']).read_bytes())
+    path = report['history'][0]['snapshot']
+    sync_world.stage(world, tmp_path / 'clean')
+    frame = region / path
+    assert (tmp_path / 'clean/xx' / path).read_bytes() == frame.read_bytes()
+    frame.write_bytes(b'{}')
+    with pytest.raises(ValueError):
+        sync_world.stage(world, tmp_path / 'changed')

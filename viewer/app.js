@@ -90,6 +90,16 @@ function stamp(value, dateOnly = false) {
 }
 let liveResult, replayTime = 0;
 const now = () => replayTime || Math.floor(Date.now()/1000);
+const replay = replayControls({node,button,read:json,failed:denied,show(row,data) {
+  if (authDenied) return;
+  if (row && data.region?.id !== liveResult.snapshot.region.id) throw new SiteError();
+  if (!$('legend').hidden) $('layers').click();
+  $('panel').close();
+  replayTime = row?.time || 0;
+  refreshError = '';
+  display(row ? {latest:{...liveResult.latest,generated:row.time,snapshot:row.snapshot},snapshot:data} : liveResult,false);
+  if (!row) refresh();
+}});
 const warning = text => {
   $('alert').hidden = !text;
   $('alert').textContent = text;
@@ -279,6 +289,10 @@ function trafficRows(rows,clock) {
     const position = trafficPosition(row,sources.get(row.source),clock,region.show_saved_traffic,refreshError);
     if (!position) continue;
     if (position.stale) staleSources.add(row.source);
+    if (replayTime && position.circling?.expires) {
+      const {expires,...turn} = position.circling;
+      result.push({...position,circling:expires >= clock ? turn : null});
+    } else result.push(position);
   }
   return result;
 }
@@ -448,6 +462,7 @@ function showSources() {
   if (!document.documentElement.hasAttribute('data-dynamic')) {
     const copy = button(t('offline'),manageCopy);
     copy.id = 'manage-copy';
+    if (!replayTime) items.push(copy);
   }
   if (extraShips()) items.push(shipSummary(extraShips()));
   for (const s of sources.values()) {
@@ -526,6 +541,7 @@ function sidebar() {
   const sel = $('category');
   sel.replaceChildren(new Option(t('allLayers'),''));
   $('layer-list').replaceChildren();
+  if (!offline) replay.controls($('layer-list'),liveResult?.snapshot.history);
   coverage.controls($('layer-list'),snapshot.coverage,map);
   orbitView?.controls($('layer-list'),Array.isArray(snapshot.orbits));
   if (region.show_saved_traffic && region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
@@ -1221,8 +1237,30 @@ function display(result, saved) {
     if (new URLSearchParams(location.search).has('text')) reader(true);
     else startMap();
   }
+  if (!saved && !replayTime) put('visited',latest.generated);
 }
 function denied(error) {
+  if (error instanceof SiteError && ['401','403'].includes(error.message)) {
+    authDenied = true;
+    replay.reset();
+    liveResult = null;
+    coverage.reset();
+    orbitView?.reset();
+    marks?.close();
+    mapOnly(false);
+    $('map-toggle').hidden = true;
+    $('panel').close();
+    air.update({},true);
+    $('saved-traffic').hidden = true;
+    document.querySelector('main').hidden = true;
+    $('region').textContent = '';
+    $('area').hidden = true;
+    $('loading').hidden = true;
+    for (const id of ['sources','health','lang']) $(id).disabled = true;
+    warning(t('auth'));
+    return true;
+  }
+  return false;
 }
 async function refresh() {
   if (busy || authDenied) return;
@@ -1231,6 +1269,7 @@ async function refresh() {
   try {
     const next = await json('data/latest.json');
     if (next.version !== 1 || !/^data\/snapshots\/[a-f0-9]{16}\.json$/.test(next.snapshot)) throw new SiteError();
+    if (authDenied || (replayTime && next.snapshot === liveResult.latest.snapshot)) return;
     if (!offline && next.snapshot === latest?.snapshot) {
       if (refreshError) {
         refreshError = '';
@@ -1242,6 +1281,14 @@ async function refresh() {
     const data = await json(next.snapshot);
     if (data.version !== 1 || !Array.isArray(data.events)) throw new SiteError();
     refreshError = '';
+    if (authDenied) return;
+    liveResult = {latest:next,snapshot:data};
+    if (replayTime) {
+      if (data.history?.some(row => row.snapshot === latest.snapshot)) return;
+      replay.reset();
+      replayTime = 0;
+    }
+    display(liveResult,false);
   } catch (error) {
     if (!denied(error) && !replayTime) {
       const copy = !snapshot && error instanceof TypeError && await readBriefing();
@@ -1395,6 +1442,7 @@ document.addEventListener('visibilitychange',poll);
 window.addEventListener('online',poll);
 setInterval(poll,30000);
 setInterval(() => {
+  if (document.hidden || offline || authDenied || replayTime) return;
   air.tick();
   const clock = now();
   if (clock > trafficDeadline) render();

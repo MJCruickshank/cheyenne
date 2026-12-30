@@ -100,6 +100,20 @@ def stage(source, target):
                   for p in (data / 'snapshots').iterdir()))
         check(re.fullmatch(r'data/snapshots/[a-f0-9]{16}\.json', latest['snapshot']))
         report = document(folder / latest['snapshot'])
+        history = report.get('history', [])
+        check(isinstance(history, list) and len(history) <= 73)
+        previous = -1
+        for row in history:
+            check(isinstance(row, dict) and set(row) == {'time', 'snapshot'})
+            stamp, name = row['time'], row['snapshot']
+            check(type(stamp) is int and previous < stamp <= latest['generated'] <= stamp + 72 * 3600)
+            check(isinstance(name, str) and re.fullmatch(r'data/snapshots/[a-f0-9]{16}\.json', name))
+            body = copy(folder / name)
+            check(digest(body) == Path(name).stem)
+            frame = json.loads(body, object_hook=public_fields)
+            check(frame['received'] == stamp and frame['region']['id'] == report['region']['id']
+                  and 'history' not in frame)
+            previous = stamp
         prefix = latest['assets']
         check(re.fullmatch(r'assets/[a-f0-9]{16}/', prefix))
         page = (publish.ROOT / 'viewer/index.html').read_bytes().replace(b'@ASSETS@', prefix.encode('ascii'))

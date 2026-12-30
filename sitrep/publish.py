@@ -184,6 +184,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
                icons=[dict(src=base + 'icon-%d.png' % n, sizes='%dx%d' % (n, n),
                            type='image/png', purpose='any maskable') for n in (192, 512)])
     worker = (ROOT / 'viewer' / 'sw.js').read_bytes()
+    if history:
+        from .history import frames
+        data['history'] = frames(db, region, sources, data, now, output, install)
     body = encode(data).encode()
     name = 'data/snapshots/' + digest(body) + '.json'
     latest = output / 'data/latest.json'
