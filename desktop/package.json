@@ -25,6 +25,8 @@
     "js-yaml": "^4.3.2"
   },
   "build": {
+    "extends": "./scripts/release.js",
+    "toolsets": { "appimage": "1.0.3" },
     "appId": "io.github.mjcruickshank.cheyenne",
     "productName": "Cheyenne",
     "copyright": "Copyright (c) 2026 Michael Cruickshank",
