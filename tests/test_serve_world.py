@@ -227,6 +227,8 @@ def test_flight_review(reader):
     assert status == 200 and json.loads(raw)['periods'][0]['registration'] == 'C-ABCD'
     status, raw, _ = request(url + 'wind&kind=tail', headers=headers)
     assert status == 200 and 'actual' in json.loads(raw)
+    status, raw, info = request(url + 'package', headers=headers)
+    assert status == 200 and info['Content-Type'] == 'application/zip' and raw.startswith(b'PK')
 
 
 def test_reader_cannot_change_areas(reader):

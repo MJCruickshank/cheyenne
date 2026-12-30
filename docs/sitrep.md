@@ -239,3 +239,5 @@ Select Wind to compare model estimates for two routes. A gap means that no appli
 Save a shape in Measure and draw. Open Analysis and use a writer account to set entry, exit, and dwell alerts.
 
 Open Sources to compare the last full hour with the same local hour and weekday in the last eight weeks. The comparison needs four hours with similar coverage.
+
+Select Evidence ZIP to save reports, tracks, and available notices. Use `--verify` in `tools/flight_log.py` to compare the file contents against the manifest.

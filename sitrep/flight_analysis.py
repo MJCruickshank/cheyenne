@@ -12,6 +12,9 @@ from meteo import CYCLE, STEP
 from . import flight_archive
 from .products import _read
 from .flight_links import observed_day, tail
+from .flight_package import package, package_context, records, verify_package
+
+
 
 
 def _links(records, archive):

@@ -6,6 +6,7 @@ const utc = value => new Date(value * 1000).toISOString().slice(0,16).replace('T
 const actions = [
   ['identity','Identity'],
   ['wind','Wind'],
+  ['package','Evidence ZIP','zip'],
 ];
 
 function element(tag,text) {

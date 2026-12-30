@@ -23,6 +23,10 @@ def review(archive, world, args):
         analysis = compare(Path(archive) / 'flights.db', args['kind'], term, min(end, int(time.time())))
         result = flight_analysis.route_weather(analysis)
         result.update(status=analysis['status'], reason=analysis['reason'])
+    elif op == 'package':
+        case = flight_archive.case_export(archive, term, **filters)
+        context = flight_analysis.package_context(world, case)
+        return 'application/zip', flight_analysis.package(case, archive=archive, context=context)
     else:
         raise ValueError('Select a flight analysis.')
     return 'application/json', encode(result).encode('ascii')
