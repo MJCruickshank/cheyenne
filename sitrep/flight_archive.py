@@ -195,6 +195,9 @@ def _save(db, item, changes=None, links=None):
     terms = set(_terms(item))
     db.executemany('INSERT OR IGNORE INTO lookup VALUES(?,?,?)',
                    ((term, when, ident) for term in terms))
+    if changes:
+        for term in terms.intersection(changes):
+            changes[term].append((ident, item))
     return int(previous is None)
 
 
@@ -229,6 +232,10 @@ def record(directory, db, slug, data, stamp, *, backfill=False, days=180, max_by
             and r.get('geometry', {}).get('type') == 'Point']
     paired = _contributions(db, rows)
     watches = changes = None
+    if (folder / 'watches' / 'preserved.db').exists():
+        from .flight_watch import WatchStore
+        watches = WatchStore.for_archive(folder)
+        changes = watches.pending()
     added = 0
     if not file.exists():
         file.touch(mode=0o600, exist_ok=False)
@@ -252,6 +259,8 @@ def record(directory, db, slug, data, stamp, *, backfill=False, days=180, max_by
                 for row in group:
                     item = _observation(row, slug, stamp, paired.get(row['identity'], []), backfill)
                     added += _save(store, item, changes, row.get('flight_links'))
+    if watches:
+        watches.scan(stamp, changes=changes)
     return added
 
 

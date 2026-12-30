@@ -197,6 +197,12 @@ Run `python3 tools/flight_watch.py add flight CALLSIGN` to watch a flight.
 Use `tail` for a registration or `hex` for an ICAO address.
 Use `list` to get an ID for `detail`, `pause`, or `resume`.
 
+**Evidence**
+
+Each archive update saves reports, revisions, and deviations for active watches until the separate database reaches 2 GiB.
+Run `python3 tools/flight_watch.py evidence ID` to read one page.
+For later pages, use `next` as `--after` and the first `through` as `--through`.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
