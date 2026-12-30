@@ -1,3 +1,5 @@
+import {noticeBounds} from './airspace-map.js';
+
 const $ = id => document.getElementById(id);
 const periods = row => row.windows?.length ? row.windows : [row];
 const end = w => w.permanent === true && w.ends == null ? Infinity : w.ends;
@@ -36,9 +38,18 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
   let data, notices = [], sources, next, updated, available, selected, displayed = true;
   let aircraft = [], ships = [], feeds = [], saved, refreshRoster, activeNotices, activeRoutes;
   const hud = $('live-counts');
+  const sectors = new Map();
+  const workspace = $('workspace');
+  let showRegions = true;
+  const banName = () => document.documentElement.lang === 'es' ? 'Restricci\u00f3n de EE. UU.' : 'US restriction';
+  const regionName = () => (notices.some(row => row.status === 'active' && data.firs.some(f => f.code === row.whole_fir)) ?
+    banName() : (document.documentElement.lang === 'es' ? 'Regiones de vuelo' : 'Flight regions')) +
+    ' / ' + data.firs.map(item => item.code).join(', ');
   const utc = n => Number.isFinite(n) && Math.abs(n) <= 8640000000000 ? new Date(n*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC' : t('none');
   const lifetime = s => s.max_age || 2*s.interval + 120;
+  const fresh = s => !saved && s?.success && !s.error && clock() >= s.success && clock() - s.success <= lifetime(s);
   const stale = () => data && (!available || data.sources.some(s => !fresh(s)));
+  const drawable = row => row.geometry && (row.sector || ['active','scheduled'].includes(row.status));
   const stamp = w => utc(w.starts) + ' - ' + (end(w) === Infinity ? t('permanent') : utc(w.ends));
   function sourceLink(name,url) {
     try {
@@ -56,11 +67,84 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
     control.classList.toggle('pending',warning);
   }
   function draw() {
+    for (const {button} of sectors.values()) button.remove();
+    sectors.clear();
+    const map = getMap();
+    const rows = displayed ? notices.filter(drawable) : [];
+    if ($('fir-key') && data?.firs?.length) $('fir-key').textContent = regionName();
+    if (map) for (const sector of data?.firs || []) {
+      const bounds = noticeBounds(sector);
+      if (!bounds) continue;
+      const matches = notices.filter(row => row.fir === sector.code);
+      const order = ['active',...states];
+      matches.sort((a,b) => order.indexOf(a.status)-order.indexOf(b.status) ||
+        Number(!!b.whole_fir) - Number(!!a.whole_fir) || (b.starts || 0) - (a.starts || 0));
+      const match = matches[0];
+      const base = match || {id:'fir-' + sector.code, title:sector.name + ' FIR', status:'unknownTime'};
+      const row = {...base,sector,geometry:sector.geometry};
+      const ban = row.whole_fir === sector.code && row.status === 'active';
+      const es = document.documentElement.lang === 'es';
+      const text = ban ? banName() :
+        !match ? (es ? 'Sin aviso asociado' : 'No linked notice') :
+        row.status === 'unknownTime' || !row.whole_fir ? (es ? 'Verificar aviso' : 'Check notice') : t(row.status);
+      const label = button('',() => details(row.id),'fir-label');
+      label.dataset.sector = sector.code;
+      label.dataset.state = ban ? 'ban' : row.status;
+      label.append(node('b',text),node('small',sector.code + (ban ? (es ? ' / Ciertos vuelos' : ' / Certain flights') : ' / FIR')));
+      label.title = row.title;
+      label.hidden = true;
+      if (showRegions) workspace.append(label);
+      const [west,south,east,north] = bounds;
+      sectors.set(row.id,{row,button:label,anchor:[(west+east)/2,south],bounds:[west,south,east,north]});
+      if (showRegions) rows.unshift(row);
+    }
+    map?.setAirspace(rows,selected);
+    positionLabels();
   }
   function positionLabels() {
+    const map = getMap();
+    if (!map || !showRegions || !sectors.size) return;
+    const host = $('map');
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    const top = Math.max(...['tools','facts'].map(id => $(id).offsetTop + $(id).offsetHeight)) + 27;
+    const bottom = ($('scale').offsetTop || h) - 27;
+    const visible = map.bounds();
+    const used = [];
+    for (const {button,anchor,bounds:[west,south,east,north]} of sectors.values()) {
+      const point = map.project(anchor);
+      button.hidden = !point || !visible || w < 180 || top >= bottom ||
+        visible[0] > east || visible[2] < west || visible[1] > north || visible[3] < south;
+      if (button.hidden) continue;
+      const x = Math.round(Math.max(88,Math.min(w-88,point[0])));
+      let y = Math.round(Math.max(top,Math.min(bottom,point[1]+18)));
+      while (used.some(([a,b]) => Math.abs(x-a)<175 && Math.abs(y-b)<50)) y -= 50;
+      if (y < top) {
+        button.hidden = true;
+        continue;
+      }
+      used.push([x,y]);
+      button.style.transform = 'translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%)';
+    }
   }
   function layer(parent) {
     if (!data || !getMap()) return;
+    if (data.firs?.length) {
+      const item = node('label');
+      const toggle = node('input');
+      toggle.type = 'checkbox';
+      toggle.id = 'map-flight-ban';
+      toggle.checked = showRegions;
+      toggle.onchange = () => {
+        showRegions = toggle.checked;
+        selected = null;
+        draw();
+      };
+      const name = node('span',regionName());
+      name.id = 'fir-key';
+      item.append(toggle,node('span',undefined,'zone-key fir-key'),name);
+      parent.prepend(item);
+    }
     const label = node('label');
     const check = node('input');
     check.type = 'checkbox';
@@ -75,6 +159,7 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
     parent.append(label);
   }
   function details(id) {
+    const row = sectors.get(id)?.row || notices.find(item => item.id === id);
     if (!row) return list();
     const source = sources.get(row.source);
     const box = node('div',undefined,'notice-panel');
@@ -86,11 +171,28 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
     if (periods(row).some(w => w.starts || w.ends)) {
       for (const w of periods(row)) box.append(node('p',stamp(w),'notice-time'));
     } else if (row.kind) box.append(node('p',t('unknownTime')));
+    if (source && !fresh(source)) box.append(node('p',t('stale'),'notice-warning'));
+    if (row.url) box.append(sourceLink(t('open') + ' / ' + (source?.name || row.source),row.url));
+    if (row.sector) {
+      const {code,name,url,attribution} = row.sector;
+      box.append(node('h3',name + ' FIR / ' + code));
+      if (!row.whole_fir || !['active','scheduled'].includes(row.status)) {
+        box.append(node('p',document.documentElement.lang === 'es' ?
+          'La l\u00ednea indica la regi\u00f3n de vuelo. Consulte el aviso vigente de la FAA.' :
+          'The dashed line shows the flight information region. Check the current FAA notice.'));
+      }
+      box.append(sourceLink(attribution,url));
+      if (source?.success) box.append(node('p',t('checked') + ' / ' + utc(source.success),'notice-time'));
+    }
     if (drawable(row) && getMap()) {
       const control = button(t('show'),() => {
         $('panel').close();
         showMap();
+        if (row.sector) showRegions = true;
+        else displayed = true;
         selected = row.id;
+        if ($('map-airspace')) $('map-airspace').checked = displayed;
+        if ($('map-flight-ban')) $('map-flight-ban').checked = showRegions;
         draw();
         getMap()?.focusAirspace(row);
       },'primary');
@@ -156,6 +258,7 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
       if (w.starts > time) next = Math.min(next,w.starts);
       if (w.ends > time) next = Math.min(next,w.ends);
     }
+    if (!notices.some(r => r.id === selected && (r.fir || drawable(r))) && !sectors.has(selected)) selected = null;
     draw();
     const open = $('panel').open && $('detail').querySelector('.notice-panel');
     if (open) {
@@ -176,6 +279,7 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
   }
   function view(visible,staleSources = new Set()) {
     if (!data) return;
+    positionLabels();
     if (!getMap()) visible = [];
     const mapped = visible.filter(r => r.metric === 'transport' && !r.ground && !r.last_seen);
     aircraft = mapped.filter(r => r.category === 'aviation' &&
@@ -256,4 +360,5 @@ export function airspace({clock = () => Math.floor(Date.now()/1000),t,node,butto
   $('hud-ships').onclick = () => roster(true);
   $('hud-notams').onclick = list;
   $('hud-age').onclick = showSources;
+  return {update,layer,tick,view,details,list,credits,stale,reset() {displayed = showRegions = true;selected = null;draw();}};
 }

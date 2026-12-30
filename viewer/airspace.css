@@ -16,6 +16,15 @@
 #detail .notice-panel>button:first-child{margin:0 0 12px}
 #detail .notice-panel .mini{font-size:12px}
 #layer-list .zone-key{display:block;width:17px;height:13px;border:1px dashed #ffbb70;background:#ffb25728}
+#layer-list .fir-key{border-color:#ff786f;background:#ff786f30}
+.fir-label{position:absolute;left:0;top:0;z-index:1;display:grid;grid-template-columns:16px auto;gap:2px 8px;align-content:center;justify-items:start;max-width:170px;min-height:44px;padding:5px 11px;background:#0c1a28f5;border:1px dashed #9cb4c8;border-radius:12px;color:#d1dfed;box-shadow:0 2px 7px #03101a73;text-align:left;line-height:1.15}
+.fir-label:before{content:'';grid-row:span 2;width:12px;height:12px;border:2px solid currentColor;border-radius:50%;align-self:center}
+.fir-label small{font:500 10px/1.3 var(--mono);color:#e4edf4}
+.fir-label[data-state=ban]{border:1.5px solid #ff786f;background:#351923f5;color:#ffaca6}
+.fir-label[data-state=ban]:before{background:linear-gradient(-45deg,transparent 42%,currentColor 43% 57%,transparent 58%)}
+.fir-label[data-state=scheduled]{color:#cebcff;border-color:#c1abff}
+.fir-label:hover,.fir-label:focus-visible{background:#203445}
+body.inspecting .fir-label,#workspace.placing-mark .fir-label{display:none}
 @media(min-width:1051px){
   #live-counts button{display:flex;gap:6px;align-items:center}
   #live-counts{margin-left:auto}

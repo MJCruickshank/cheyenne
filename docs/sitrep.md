@@ -203,6 +203,12 @@ Each archive update saves reports, revisions, and deviations for active watches 
 Run `python3 tools/flight_watch.py evidence ID` to read one page.
 For later pages, use `next` as `--after` and the first `through` as `--through`.
 
+**Flight information regions**
+
+Save each GeoJSON Feature as `.cache/sitrep/airspace/ID/CODE.geojson`.
+Use a Polygon or MultiPolygon with `code`, `name`, `attribution`, and an HTTPS `url` in `properties`.
+Check the FAA notice for the applicable flights and exceptions.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.

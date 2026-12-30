@@ -1,4 +1,5 @@
 import json
+import re
 from http.server import SimpleHTTPRequestHandler
 from unittest.mock import patch
 
@@ -57,6 +58,25 @@ def test_release(tmp_path, aliases):
     export(db, region, [SOURCE], out, TIME + 5)
     assert latest == json.loads((out / 'data/latest.json').read_bytes())
     db.close()
+
+
+def test_offline_imports(tmp_path):
+    out = tmp_path / 'site'
+    db, _ = build(out)
+    db.close()
+    prefix = json.loads((out / 'data/latest.json').read_bytes())['assets']
+    bundle = out / prefix
+    saved = (bundle / 'offline.js').read_text(encoding='ascii')
+    worker = (out / 'sw.js').read_text(encoding='ascii')
+    allowed = re.search(r'const asset = /(.+)/\.test\(path\)', worker).group(1)
+    pending, checked = {'app.js'}, set()
+    while pending:
+        name = pending.pop()
+        assert repr(name) in saved, name
+        assert re.fullmatch(allowed, prefix + name), name
+        checked.add(name)
+        module = (bundle / name).read_text(encoding='utf-8')
+        pending.update(set(re.findall(r"^import .*?from '\./([^']+\.js)'", module, re.M)) - checked)
 
 
 def test_separate_cache(tmp_path):

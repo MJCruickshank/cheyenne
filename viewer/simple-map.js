@@ -153,6 +153,7 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
     points.length = 0;
     restrictions.replaceChildren();
     for (const {geometry,properties} of data.features) {
+      const {id,label,color,selected,scheduled,reference,sector} = properties;
       const group = element('g',{class:'airspace-shape','data-notice':id,role:'button',
         tabindex:0,'aria-label':label,cursor:'pointer',stroke:color,fill:color});
       group.append(element('title',{},label));
@@ -162,6 +163,9 @@ export function makeSimpleMap(region, open, base, onView, background, openAirspa
         points.push([group,geometry.coordinates]);
       } else {
         const polygon = geometry.type.endsWith('Polygon');
+        const outline = element('g',{'stroke-width':reference ? 1.5 : selected ? 3 : sector ? 2.5 : 2,
+          fill:polygon ? color : 'none','fill-opacity':selected ? 0.27 : sector ? 0.18 : 0.12});
+        if (sector || scheduled) outline.setAttribute('stroke-dasharray',reference ? '3 4.5' : '6 4');
         paths(outline,geometry);
         const hit = outline.cloneNode(true);
         hit.removeAttribute('stroke-dasharray');

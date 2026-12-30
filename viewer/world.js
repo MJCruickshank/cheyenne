@@ -34,6 +34,9 @@ const drawTraffic = trafficLayer(host, show, (locate,visible) => {
 },drawWorldCountries);
 const origin = regions.length === 1 ? regions[0].center : [0,20];
 let points = [], traffic = new Map(), view;
+const limits = h('div',{id:'world-limits'});
+host.append(limits);
+let showLimits = true, limitsExpire = Infinity;
 let grid = true, night = true;
 let loading = false, selectedFlag = '', hideStale = false;
 let currentTrack, focusLoop;
@@ -144,10 +147,64 @@ function show(id, ids, detailsOnly = false) {
   $('#detail').showModal();
 }
 
+function drawLimits(width,height) {
+  limits.replaceChildren();
+  limitsExpire = Infinity;
+  if (!showLimits || currentTrack) return;
+  const now = Math.floor(Date.now()/1000);
+  const sectors = new Map();
+  for (const region of regions) {
+    const data = region.airspace;
+    if (!data?.firs?.length) continue;
+    const source = data.sources.find(s => s.id === 'faa-index');
+    const fresh = !region.failed && active(source,now) && now >= source.success;
+    if (fresh) limitsExpire = Math.min(limitsExpire,source.success+(source.max_age || source.interval*2+120)+1);
+    for (const sector of data.firs) {
+      let notice = false;
+      for (const row of data.notices) {
+        if (row.whole_fir !== sector.code || row.source !== 'faa-index' || row.status === 'cancelled') continue;
+        if (row.starts > now) limitsExpire = Math.min(limitsExpire,row.starts);
+        else if (Number.isFinite(row.starts) && (row.permanent || now < row.ends)) {
+          if (!row.permanent) limitsExpire = Math.min(limitsExpire,row.ends);
+          notice = fresh && row.status !== 'unknown' ? 'current' : 'check';
+          if (notice === 'current') break;
+        }
+      }
+      const previous = sectors.get(sector.code);
+      if (!previous || notice === 'current' || (notice && !previous.notice)) {
+        sectors.set(sector.code,{region,sector,notice});
+      }
+    }
+  }
+  for (const {region,sector,notice} of sectors.values()) {
+    const current = notice === 'current';
+    const {type,coordinates} = sector.geometry;
+    const rings = type === 'Polygon' ? coordinates : coordinates.flat();
+    const paths = rings.map(ring => ring.map(xy => view.project(xy)));
+    const points = paths.flat();
+    if (!points.length || points.some(([x,y]) => !Number.isFinite(x+y) || x === -1 && y === -1)) continue;
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    if (right-left < 70 || right < 0 || left > width || top > height || bottom < 0) continue;
+    const layer = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path = document.createElementNS(layer.namespaceURI,'path');
+    path.setAttribute('d',paths.map(ring => 'M' + ring.join(' ') + 'Z').join(' '));
+    path.setAttribute('fill-rule','evenodd');
+    layer.append(path);
+    const link = h('a',{href:region.link.href,title:sector.attribution,
+      style:{left:Math.max(82,Math.min(width-82,(left+right)/2))+'px',
+             top:Math.max(74,Math.min(height-50,bottom+15))+'px'}},
+      (current ? 'US ban on certain flights' : notice ? 'Check US notice' : 'Flight region') + ' / ' + sector.code);
+    if (current) {layer.classList.add('in-force');link.classList.add('in-force');}
+    limits.append(layer,link);
+  }
+}
+
 function draw() {
   if (!currentTrack) area.draw(view);
   orbitView.draw();
   const w = host.clientWidth, height = host.clientHeight;
+  drawLimits(w,height);
   const visible = ([x,y]) => x >= 0 && x <= w && y >= 0 && y <= height;
   const place = (x,y) => ({left:x + 'px', top:y + 'px'});
   if (currentTrack) {
@@ -274,6 +331,14 @@ function refresh() {
   const panel = $('#layers');
   panel.replaceChildren();
   flightLinks.controls(panel,regions.flatMap(r => r.flightLayers || []),refresh);
+  if (regions.some(r => r.airspace?.firs?.length)) {
+    const toggle = h('button',{'aria-pressed':String(showLimits),onclick:() => {
+      showLimits = !showLimits;
+      toggle.setAttribute('aria-pressed',String(showLimits));
+      draw();
+    }},'Flight restrictions');
+    panel.append(toggle);
+  }
   counters.clear();
   const catalog = new Map();
   for (const region of regions) for (const row of region.orbits || []) {
@@ -379,6 +444,7 @@ async function load(region) {
       region.reports = data.events.concat(data.ground || []);
       region.locations = data.locations;
       region.orbits = Array.isArray(data.orbits) ? data.orbits : null;
+      region.airspace = data.airspace;
       region.lastSeen = data.last_seen;
       region.sources = data.sources;
       region.snapshot = latest.snapshot;
@@ -540,6 +606,7 @@ async function start() {
     craft.value = 'all';
     selectedFlag = '';
     hideStale = false;
+    grid = night = showLimits = true;
     for (const id of ['grid','night']) {
       const button = $('#' + id);
       button.classList.add('on');

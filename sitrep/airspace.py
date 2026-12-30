@@ -27,7 +27,9 @@ DATE = r'[A-Za-z]+ \d{1,2}, \d{4}'
 TIME = DATE + r' at \d{4} UTC'
 NUMBER = r'[0-9]/[0-9]{4}'
 FIR_FILE = '[A-Z][A-Z][A-Z][A-Z].geojson'
+FIR_CODE = re.compile(r'\bFLIGHT INFORMATION REGION \(([A-Z]{4})\)')
 KICZ = re.compile(r'\bKICZ\s+(?:NOTAM\s+)?(A[0-9]{4}/[0-9]{2})\b')
+PROHIBITION = 'PROHIBITION AGAINST CERTAIN FLIGHTS'
 
 
 def text(body):
@@ -232,6 +234,11 @@ def security_period(doc, number):
     result = dict(altitude=match[1] + ' - ' + match[2], starts=parse(match[3]),
                   ends=None if permanent else parse(match[4]), permanent=permanent,
                   summary='Check the FAA notice for applicability and exceptions.')
+    scope = re.search(r'ARE PROHIBITED FROM OPERATING AT ALL ALTITUDES IN THE '
+                      r'[A-Z -]{2,60} FLIGHT INFORMATION REGION \(([A-Z]{4})\) DUE TO ', doc)
+    if (scope and match.group(1, 2) == ('SFC', 'UNL') and PROHIBITION in doc
+            and set(KICZ.findall(doc)) == {number} and set(FIR_CODE.findall(doc)) == {scope[1]}):
+        result['whole_fir'] = scope[1]
     return dict(result, **terms)
 
 
@@ -253,12 +260,18 @@ def security(region, fetch):
         number = KICZ.search(heading)
         if number:
             row.update(number='KICZ ' + number[1], kind='notam')
+            codes = set(FIR_CODE.findall(heading))
+            if len(codes) == 1:
+                row['fir'] = codes.pop()
         if number and PDF.fullmatch(link):
             try:
                 doc = pdf_text(fetch(link)).upper()
             except (OSError, ValueError):
                 doc = ''
             row.update(security_period(doc, number[1]))
+            if (row.get('whole_fir') != row.get('fir') or PROHIBITION not in heading
+                    or len(set(KICZ.findall(heading))) != 1):
+                row.pop('whole_fir', None)
         rows.append(row)
     return rows
 
