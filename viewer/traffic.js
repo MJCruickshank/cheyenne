@@ -521,6 +521,14 @@ export const flightLinks = (() => {
     }
   }
   function details(parent,row) {
+    const log = document.documentElement.dataset.flights;
+    if (log && row.category !== 'maritime' && /^ICAO [A-F0-9]{6}$/.test(row.identity)) {
+      const tail = row.registration && row.registration !== 'unknown';
+      const q = tail ? row.registration : row.identity.slice(5);
+      const link = node('a','mini',text('Flight log','Registro de vuelos'));
+      link.href = log + '?' + new URLSearchParams({kind:tail ? 'tail' : 'hex',q});
+      parent.append(link);
+    }
     const items = links(row);
     if (!items.length) return;
     const box = node('section','flight-evidence');

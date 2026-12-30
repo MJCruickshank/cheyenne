@@ -110,6 +110,7 @@ export async function saveBriefing(data) {
 }
 
 export async function hasBriefing() {
+    if (document.documentElement.hasAttribute('data-dynamic')) return false
     try {
         return Boolean(await caches.match(key, {cacheName}))
     } catch {
@@ -118,6 +119,7 @@ export async function hasBriefing() {
 }
 
 export async function readBriefing() {
+    if (document.documentElement.hasAttribute('data-dynamic')) return null
     try {
         const response = await caches.match(key, {cacheName})
         if (!response) return null

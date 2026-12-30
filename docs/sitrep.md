@@ -218,3 +218,10 @@ Move two fingers apart to enlarge the flat map.
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
+Open `/dynamic/world/` with the reader account.
+Add `--flights` to let all readers see the archive and the writer change watches.
+
+```sh
+python3 tools/serve_world.py --accounts FILE --init-accounts
+python3 tools/serve_world.py --accounts FILE --root dist/world --cert CERT --key KEY --activity STAMP
+```

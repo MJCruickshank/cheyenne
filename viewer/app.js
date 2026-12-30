@@ -442,6 +442,10 @@ function showSources() {
     items.push(box);
   }
   if (snapshot.air_check) items.push(checkSummary(snapshot.air_check));
+  if (!document.documentElement.hasAttribute('data-dynamic')) {
+    const copy = button(t('offline'),manageCopy);
+    copy.id = 'manage-copy';
+  }
   if (extraShips()) items.push(shipSummary(extraShips()));
   for (const s of sources.values()) {
     const box = node('section',undefined,'source-status');

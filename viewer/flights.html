@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flight log | Cheyenne</title>
+<link rel="stylesheet" href="flights.css">
+<script type="module" src="flights.js"></script>
+</head>
+<body>
+<header><a href="../world/">World map</a><h1>Flight log</h1></header>
+<main>
+<p>Reports can have gaps. A flag does not prove a violation. All times use UTC.</p>
+<form id="search">
+<label>Aircraft or flight<input id="q" maxlength="32" autocapitalize="characters" autocomplete="off"></label>
+<label>From<input type="date" id="start" required></label>
+<label>Through<input type="date" id="end" required></label>
+<label><input type="checkbox" id="flags"> Anomalies only</label>
+<button>Search</button>
+<button type="button" id="case">Save case JSON</button>
+</form>
+<p id="status" role="status"></p>
+<section>
+<h2>Route comparison</h2>
+<p>Compare the last 72 hours with the previous 30 days. The date fields apply to the log only.</p>
+<div class="row">
+<label>Identifier<select id="kind">
+<option value="flight">Callsign</option><option value="tail">Registration</option><option value="hex">ICAO address</option>
+</select></label>
+<button id="preview">Check route</button>
+<button id="add">Add watch</button>
+</div>
+<div id="analysis" aria-live="polite"></div>
+</section>
+<section>
+<h2>Watchlist</h2>
+<div id="watches"></div>
+<dialog id="change">
+<form id="writer" method="post" autocomplete="off">
+<h2 id="action"></h2>
+<p>This change affects all readers. Use the separate writer account.</p>
+<label>User<input id="user" required autocomplete="off"></label>
+<label>Password<input id="password" required type="password" autocomplete="off"></label>
+<button>Apply</button><button type="button" id="cancel">Cancel</button>
+</form>
+</dialog>
+</section>
+<section>
+<h2>Reports</h2>
+<div id="reports"></div>
+<button id="more" hidden>Earlier reports</button>
+</section>
+</main>
+</body>
+</html>
