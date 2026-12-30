@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  background: #08131d;
+  color: #e7f2fa;
+  font: 1rem/1.5 system-ui, sans-serif;
+  --line: #345067;
+}
+body { max-width: 62rem; margin: auto; padding: 1rem; }
+header, form, .row { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+header { align-items: center; justify-content: space-between; }
+a, summary, #status { color: #79ded1; }
+h1, h2, p { margin: .35rem 0; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; }
+section, dialog { background: #0e202e; border: 1px solid var(--line); padding: 1rem; border-radius: .75rem; margin-top: 1rem; }
+dialog { width: min(21rem, 75vw); margin: auto; }
+dialog::backdrop { background: #000a; }
+label { flex: 1 1 9rem; }
+button, select, input {
+  font: inherit; padding: .5rem; min-height: 2.8rem; box-sizing: border-box;
+  background: #122a3a; color: inherit; border: 1px solid var(--line); border-radius: .45rem;
+}
+select, input:not([type=checkbox]) { display: block; width: 100%; }
+input[type=checkbox] { vertical-align: middle; accent-color: #79ded1; }
+button, summary { cursor: pointer; }
+button { color: #94f4e3; border-color: #407b7b; }
+button:disabled { opacity: .6; }
+button:hover { background: #143f44; }
+#status { min-height: 1.5rem; }
+article, details { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+details p, #analysis { font-variant-numeric: tabular-nums; }
+article p { margin: 0; }
+strong { color: #ffcb82; }
+svg { width: 100%; max-height: 14rem; margin-top: .5rem; background: #06121a; }
+polyline { fill: none; stroke-width: 2.5; stroke: #8decd8; }
+polyline:first-child { stroke-dasharray: 6 4; stroke: #ffcb82; }

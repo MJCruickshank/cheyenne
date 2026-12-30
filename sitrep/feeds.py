@@ -99,6 +99,21 @@ def _identifier(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
 
 
+def _origin(item):
+    for child in item:
+        name = child.tag.split("}")[-1]
+        if name == "link" and child.get("rel") == "via":
+            link = child.get("href")
+        elif name == "source":
+            link = child.get("url") or next((tag.get("href") for tag in child
+                                             if tag.tag.split("}")[-1] == "link"
+                                             and tag.get("rel", "alternate") == "alternate"), None)
+        else:
+            continue
+        if _link(link):
+            return urlsplit(link).hostname.lower().removeprefix("www.").rstrip(".")
+
+
 def _feed_events(source, region, body, now):
     if b"\x00" in body or re.search(br"<!\s*(DOCTYPE|ENTITY)", body, re.I):
         raise ValueError("The feed has an unsafe XML declaration.")
@@ -129,6 +144,10 @@ def _feed_events(source, region, body, now):
         event = dict(id=key, title=title, url=link, time=stamp, published=stamp,
                      status="reported" if source["category"] == "news" else "official",
                      language=source["_language"], precision="unlocated")
+        if source["category"] == "news":
+            origin = _origin(item)
+            if origin:
+                event["origin"] = origin
         if "point" in fields:
             try:
                 lat, lon = map(float, fields["point"].split())

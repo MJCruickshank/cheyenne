@@ -1,0 +1,13 @@
+.search-coverage{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.search-coverage polygon{stroke:#acf4df;stroke-width:1.75;fill:none}
+.search-coverage [data-status=partial]{stroke-dasharray:8 4}
+.search-coverage [data-status=empty]{stroke-dasharray:2 4}
+.search-coverage [data-status=failed],.search-coverage [data-status=idle]{fill:url(#coverage-stripe);stroke:#f0bb73;stroke-dasharray:6 6}
+.coverage-detail [data-status=failed],.coverage-detail [data-status=idle]{color:var(--amber)}
+#open-replay{width:100%;margin-bottom:5px}
+#replay{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 8px;align-items:center;flex:none;background:var(--panel);border-bottom:1px solid var(--line)}
+#replay output{font:12px var(--mono);color:var(--amber);grid-column:1/-1;text-align:center}
+#replay input{grid-column:1/-1;width:100%;min-width:0;margin:0;accent-color:var(--sea)}
+#replay button{padding:4px 8px}
+#replay-live{color:var(--sea)}
+@media(min-width:730px){#replay{grid-template-columns:auto 1fr repeat(4,auto)}#replay output,#replay input{grid-column:auto}}

@@ -2,7 +2,7 @@
 /* global maplibregl */
 
 import { S } from './state.js';
-import { boardStyle, applyBasemap, setImagery, IMAGERY, INK, ANCHOR_IMAGERY, ANCHOR_OVERLAY } from './basemap.js';
+import { boardStyle, localBoardStyle, applyBasemap, setImagery, IMAGERY, INK, ANCHOR_IMAGERY, ANCHOR_OVERLAY } from './basemap.js';
 import { enableMeteo, disableMeteo, initMeteo, METEO } from './meteo.js';
 import { nightPolygon } from './util.js';
 
@@ -89,7 +89,7 @@ function graticule() {
   return { type: 'FeatureCollection', features: feats };
 }
 
-function addBoardLayers() {
+function addBoardLayers(local) {
   const src = (id, data = EMPTY) => map.addSource(id, { type: 'geojson', data, tolerance: 0.2 });
 
   // --- below the labels
@@ -99,6 +99,8 @@ function addBoardLayers() {
   src('cy-grat', graticule());
   map.addLayer({ id: 'cy-grat', type: 'line', source: 'cy-grat',
     paint: { 'line-color': ['case', ['get', 'major'], INK.gridMajor, INK.grid], 'line-width': ['case', ['get', 'major'], 0.8, 0.5], 'line-opacity': 0.8 } }, ANCHOR_OVERLAY);
+
+  if (local) return;
 
   src('cy-foot');
   const isScene = ['==', ['get', 'kind'], 'scene'];
@@ -163,19 +165,19 @@ function addBoardLayers() {
 
 // ---------------------------------------------------------------- lifecycle
 
-export function initGlobe(view) {
+export function initGlobe(view, land) {
   return new Promise((resolve, reject) => {
     map = new maplibregl.Map({
       container: 'globe',
-      style: boardStyle(),
+      style: land ? localBoardStyle(land) : boardStyle(),
       center: view ? [view.lon, view.lat] : [28, 30],
       zoom: view ? view.zoom : 1.7,
-      minZoom: 0.6, maxZoom: 17,
+      minZoom: land ? 0 : 0.6, maxZoom: 17,
       attributionControl: false,
       dragRotate: true, maxPitch: 50,
       fadeDuration: 120,
     });
-    map.setPadding(boardPadding());
+    if (!land) map.setPadding(boardPadding());
     map.on('styleimagemissing', (e) => {
       if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
@@ -184,10 +186,11 @@ export function initGlobe(view) {
       if (!settled && e && e.error && /style/i.test(String(e.error.message))) { settled = true; reject(e.error); }
       else console.warn('map:', e && e.error ? e.error.message : e);
     });
+    map.on('webglcontextlost', () => empty.clear());
     map.on('load', () => {
-      addIcons();
-      addBoardLayers();
-      initMeteo(map);
+      if (!land) addIcons();
+      addBoardLayers(land);
+      if (!land) initMeteo(map);
       updateNight(Date.now());
       settled = true;
       resolve(map);
@@ -214,7 +217,7 @@ export function syncPadding() {
 const empty = new Set();          // sources last given no features: setting them empty again would only redraw
 
 export function setData(id, features) {
-  const src = map && map.getSource(id);
+  const src = map?.style && map.getSource(id);
   if (!src) return;
   if (Array.isArray(features) && !features.length) {
     if (empty.has(id)) return;

@@ -1,0 +1,13 @@
+{
+  "id": "sudan",
+  "name": "Sudan",
+  "country": "SD",
+  "timezone": "Africa/Khartoum",
+  "languages": ["en", "es"],
+  "bbox": [21, 8, 40.5, 23.5],
+  "view_bbox": [21.4, 8.3, 40, 22.9],
+  "maritime_bbox": [34.5, 14, 40.5, 23.5],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

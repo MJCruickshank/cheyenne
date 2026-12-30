@@ -200,6 +200,15 @@ def circles(view, *, max_circles=MAX_CIRCLES):
         return [((s + n) / 2, wrap((w + e) / 2), max(5, min(MAX_RADIUS_NM, math.ceil(half / NM * 1.05))))]
     side = r_km * math.sqrt(2) * 0.97
     nx, ny = math.ceil(wkm / side), math.ceil(hkm / side)
+    if nx * ny > max_circles and max_circles > MAX_CIRCLES:
+        options = []
+        for columns in range(1, max_circles + 1):
+            for rows in range(1, max_circles // columns + 1):
+                diagonal = math.hypot(wkm / columns, hkm / rows)
+                if diagonal <= 2 * r_km * 0.99:
+                    options.append((columns * rows, diagonal, columns, rows))
+        if options:
+            _, _, nx, ny = min(options)
     if nx * ny > max_circles:
         return None
     out = []

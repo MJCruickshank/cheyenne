@@ -26,3 +26,7 @@ desktop/dist/
 desktop/server-dist/
 desktop/server-build/
 desktop/.venv-build/
+
+/dist/
+/result
+/result-*

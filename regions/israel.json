@@ -1,0 +1,11 @@
+{
+  "id": "israel",
+  "name": "Israel",
+  "country": "IL",
+  "timezone": "Asia/Jerusalem",
+  "languages": ["en", "es"],
+  "bbox": [32.1, 28.3, 37.7, 34.6],
+  "view_bbox": [33.3, 29.1, 36.5, 33.65],
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

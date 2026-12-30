@@ -1,0 +1,29 @@
+#save-evidence{min-height:44px;color:var(--sea)}
+#panel:has(#notebook){padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90dvh}
+#panel:has(#notebook) #close{min-width:44px;min-height:44px;border-radius:50%}
+#notebook h2{margin-bottom:3px}
+#detail #notebook>p{font-size:13px;margin:0 0 16px}
+#notebook label{display:block;font-weight:600;font-size:13px;margin:12px 0 5px}
+#notebook textarea{display:block;width:100%;resize:vertical;font:16px/1.35 system-ui;color:var(--text);background:var(--bg);border:1px solid #405767;border-radius:9px;padding:8px 10px}
+#notebook textarea:focus-visible{outline:2px solid var(--sea)}
+.case-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#detail .case-actions button{margin:0;min-height:44px;min-width:44px;padding:4px 9px;flex:1}
+#case-save{background:var(--sea);color:var(--bg);font-weight:650}
+.case-status{font-size:13px;color:var(--sea);margin-top:8px}
+#evidence-list{padding:0;list-style:none;margin:12px 0 0}
+#evidence-list li{padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:8px 0 0}
+#evidence-list h3{font-size:16px;margin:6px 0}
+#evidence-list small{display:block;color:var(--sea);font:12px/1.5 var(--mono)}
+#detail #evidence-list p,#evidence-list .case-credit,#evidence-list .case-empty{font:13px/1.4 system-ui;margin:6px 0;color:var(--mute)}
+#evidence-list [data-action=remove]{color:#ffb6c4}
+#notebook-report{display:none}
+@media print{
+  body:has(#notebook-report) :is(#panel,header,main,#loading,#alert,#saved-traffic),body:has(#notebook-report) #panel::backdrop{display:none!important}
+  html:has(#notebook-report),body:has(#notebook-report){display:block;height:auto;overflow:visible;padding:0;background:white;color:black;color-scheme:light}
+  #notebook-report{display:block;overflow-wrap:anywhere;font:11pt/1.4 system-ui}
+  #notebook-report :is(h1,h2,p){white-space:pre-wrap;margin:8pt 0}
+  #notebook-report ol{padding:0;list-style:none}
+  #notebook-report li{break-inside:avoid;padding:10pt 0;border-top:1pt solid #999}
+  #notebook-report small{display:block;font:10pt/1.5 system-ui}
+  #notebook-report h3{margin:3pt 0}
+}

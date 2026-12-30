@@ -1,0 +1,14 @@
+{
+  "id": "cuba",
+  "name": "Cuba",
+  "country": "CU",
+  "timezone": "America/Havana",
+  "languages": ["en", "es"],
+  "bbox": [-85.3, 19.2, -73.6, 23.9],
+  "view_bbox": [-98, 16.5, -69.6, 33.55],
+  "aviation_bbox": [-113, 16.5, -69.6, 33.55],
+  "maritime_bbox": [-113, 16.5, -69.6, 33.55],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

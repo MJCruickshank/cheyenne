@@ -80,6 +80,8 @@ class Remote:
             raise NisarError("ASF ANSWERED HTTP %d" % e.code)
 
     def _get(self, start, length, retry=True):
+        if length <= 0:
+            return b""
         signed = self._sign()
         headers = {"Range": "bytes=%d-%d" % (start, start + length - 1), "User-Agent": AGENT}
         url = signed or self.url
@@ -89,9 +91,9 @@ class Remote:
         for attempt in range(4):
             try:
                 with urllib.request.urlopen(req, timeout=120, context=self.ctx) as r:
-                    data = r.read()
-                    if r.status == 200 and len(data) > length:          # server ignored the range
-                        data = data[start:start + length]
+                    if r.status != 206:
+                        raise NisarError("The server did not return the requested byte range.")
+                    data = r.read(length)
                     self.bytes += len(data)
                     return data
             except urllib.error.HTTPError as e:

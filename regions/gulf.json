@@ -1,0 +1,13 @@
+{
+  "id": "gulf",
+  "name": "Arab Gulf",
+  "country": "XG",
+  "timezone": "Asia/Dubai",
+  "languages": ["en", "es"],
+  "bbox": [46.3, 22.5, 60.3, 31.4],
+  "view_bbox": [46.6, 22.9, 59.6, 31.1],
+  "maritime_bbox": [47.1, 23.3, 59.7, 30.9],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

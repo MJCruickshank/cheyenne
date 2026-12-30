@@ -136,6 +136,13 @@ def map_area(region):
     return bounds
 
 
+def history_count(region):
+    count = region.get('satellite_history', 1)
+    if type(count) is not int or not 1 <= count <= 7:
+        raise ValueError('Select 1 to 7 satellite images.')
+    return count - 1
+
+
 def load_region(name, boundary=None):
     path = Path(name) if str(name).endswith('.json') else ROOT / 'regions' / (identifier(name) + '.json')
     region = json.loads(path.read_text(encoding='utf-8'))
@@ -170,10 +177,17 @@ def load_region(name, boundary=None):
         region.pop('aviation_radius_nm', None)
         region.pop('maritime_bbox', None)
         region.pop('view_bbox', None)
-    for key in ('compare_aircraft', 'bgp', 'publish_tracks', 'aishub_counts',
-                'include_ground', 'wide_traffic', 'rotate_comparisons'):
+    for key in ('compare_aircraft', 'bgp', 'publish_tracks', 'publish_last_seen', 'aishub_counts',
+                'include_ground', 'wide_traffic', 'rotate_comparisons', 'satellite', 'show_saved_traffic',
+                'compact_controls', 'orbits'):
         if type(region.get(key, False)) is not bool:
             raise ValueError('Set %s to true or false.' % key)
+    history_count(region)
+    if region.get('airspace', False) is not False:
+        from .airspace import settings
+        settings(region)
+        if not region['airspace']:
+            raise ValueError('Use true or select the airspace sources.')
     if region.get('rotate_comparisons') and not region.get('compare_aircraft'):
         raise ValueError('Enable aircraft comparison before you select one area per check.')
     if region.get('aircraft_source', 'adsblol') not in ('adsblol', 'adsbfi'):

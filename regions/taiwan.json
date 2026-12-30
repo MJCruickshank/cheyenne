@@ -1,0 +1,11 @@
+{
+  "id": "taiwan",
+  "name": "Taiwan",
+  "country": "TW",
+  "timezone": "Asia/Taipei",
+  "languages": ["en", "es"],
+  "bbox": [116.8, 20, 124.5, 26.8],
+  "view_bbox": [117.9, 21.4, 123, 26.6],
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

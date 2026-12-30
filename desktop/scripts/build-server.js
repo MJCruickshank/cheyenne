@@ -21,7 +21,8 @@ for (const dir of ['server-dist', 'server-build']) fs.rmSync(path.join(desktop, 
 
 console.log(`Freezing the server with ${python}`);
 const run = spawnSync(python, ['-m', 'PyInstaller', '--noconfirm', '--log-level', 'WARN',
-  '--distpath', 'server-dist', '--workpath', 'server-build', 'cheyenne-server.spec'], { cwd: desktop, stdio: 'inherit' });
+  '--distpath', 'server-dist', '--workpath', 'server-build', 'cheyenne-server.spec'],
+  { cwd: desktop, stdio: 'inherit', env: { ...process.env, PYTHONHASHSEED: '0' } });
 if (run.error) {
   console.error(`Could not run ${python}: ${run.error.message}\nCreate the build environment first:\n` +
     '  python3 -m venv .venv-build && .venv-build/bin/pip install -r requirements-build.txt');

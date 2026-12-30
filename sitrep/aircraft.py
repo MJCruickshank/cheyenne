@@ -106,6 +106,10 @@ def _unknown_reason(row):
 
 
 def classify(row, military_source=None, caution=""):
+    owner = row.get("operator", "").upper()
+    if re.search(r"\b(GOVERNMENT OF|MINISTRY OF|DEPARTMENT OF PUBLIC SAFETY|POLICE DEPARTMENT|"
+                 r"STATE POLICE|CUSTOMS AND BORDER PROTECTION|SHERIFF(?:'S|S)? OFFICE)\b", owner):
+        row["government"] = True
     category = row.get("emitter")
     role = {"A1": "Light aircraft", "A7": "Rotorcraft", "B1": "Glider", "B6": "Uncrewed aircraft"}.get(category)
     if military_source:
@@ -129,11 +133,13 @@ def classify(row, military_source=None, caution=""):
 
 def merge_aircraft(row, other):
     caution = _caution(row) or _caution(other)
-    for field in ("model", "registration", "flight"):
+    for field in ("registration", "model", "flight"):
         left, right = row.get(field), other.get(field)
         if not left or not right or "unknown" in (left, right):
             continue
         if left.upper().replace("-", "") != right.upper().replace("-", ""):
+            if field == "registration":
+                row["registration_conflict"] = True
             caution = "The feeds report different aircraft details. The source has no military flag."
             break
     for field in ("description", "model", "operator", "registration", "rotorcraft", "emitter", "flight"):

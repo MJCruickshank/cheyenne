@@ -1,0 +1,11 @@
+{
+  "id": "area51",
+  "name": "Area 51",
+  "country": "US",
+  "timezone": "America/Los_Angeles",
+  "languages": ["en", "es"],
+  "bbox": [-117.8, 35.5, -113.8, 38.7],
+  "view_bbox": [-117.4, 35.8, -114.2, 38.4],
+  "layers": ["aviation", "hazards", "imagery"],
+  "feeds": []
+}

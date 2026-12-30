@@ -1,0 +1,11 @@
+{
+  "id": "erbil",
+  "name": "Erbil",
+  "country": "IQ",
+  "timezone": "Asia/Baghdad",
+  "languages": ["en", "es"],
+  "bbox": [36.1, 29.65, 52, 42.35],
+  "center": [44.0067, 36.181],
+  "layers": ["aviation", "hazards", "imagery"],
+  "feeds": []
+}

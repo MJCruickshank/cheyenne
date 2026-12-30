@@ -1,0 +1,11 @@
+{
+  "id": "baltics",
+  "name": "Baltic states",
+  "country": "XB",
+  "timezone": "Europe/Riga",
+  "languages": ["en", "es"],
+  "bbox": [20, 53.75, 28.4, 60.4],
+  "view_bbox": [20.4, 53.8, 28.35, 60.1],
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

@@ -1,0 +1,56 @@
+[build-system]
+requires = ["flit_core==4.2.0"]
+build-backend = "flit_build"
+backend-path = ["tools"]
+
+[project]
+name = "cheyenne"
+version = "0.0.0"
+requires-python = ">=3.9"
+description = "View the Earth observation board and publish regional maps."
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+cheyenne = "cheyenne:main"
+
+[tool.flit.sdist]
+include = ["tools/flit_build.py"]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["poethepoet==0.37.0", "flit_core==4.2.0"]
+board = ["websockets>=14"]
+intel = ["anthropic>=2.8; python_version >= '3.10'"]
+maps = ["Pillow", "pyshp>=2.3,<3", "shapely>=2,<3"]
+checks = ["pytest==8.3.4", "pyflakes==3.2.0"]
+browser = ["playwright==1.65.2; python_version >= '3.12'"]
+desktop = [{include-group = "intel"}, "certifi", "pyinstaller>=6.10; python_version >= '3.12'"]
+
+[tool.poe]
+executor.type = "simple"
+shell_interpreter = "sh"
+
+[tool.poe.tasks]
+package = "uv build --no-build-isolation --offline --out-dir dist/python"
+dev = "python server.py --host ${BOARD_BIND:-127.0.0.1}"
+lint = { shell = "python -m pyflakes *.py tests" }
+unit = "python -m pytest -p no:cacheprovider -m 'not browser' -q"
+test = ["lint", "unit"]
+browser = "python -m pytest -p no:cacheprovider -m browser -q"
+desktop-test = { cmd = "npm test", cwd = "desktop" }
+desktop = { shell = "npm ci && npm test && npm run build:server && node scripts/smoke-server.js && npx electron-builder --publish never", cwd = "desktop", env = { CHEYENNE_BUILD_PYTHON = "python" } }
+prepare-map = "python tools/prepare_map.py --region ${REGION:-jamaica}"
+collect = "python publish.py --region ${REGION:-jamaica} --collect"
+_region = "python -c 'from sitrep.regions import identifier; import sys; identifier(sys.argv[1])' ${REGION:-jamaica}"
+regional = {cmd = "python publish.py --offline --world --region ${REGION:-jamaica} --output dist/world/${REGION:-jamaica}", deps = ["_region"]}
+world = "python tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_land.zip"
+world-live = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1}"
+world-offline = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1} --offline"
+world-reset = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1} --reset-logins"
+static = ["regional", "world"]
+accounts = "python tools/serve_world.py --accounts private/reader/accounts.json --init-accounts"
+serve = "python tools/serve_world.py --root dist/world --accounts private/reader/accounts.json --cert private/reader/cert.pem --key private/reader/key.pem --bind ${BOARD_BIND:-127.0.0.1}"
+deploy = "python tools/sync_world.py --source dist/world --host=${HOST} --path=${DEST}"

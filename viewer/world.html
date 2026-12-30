@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="generator" content="Cheyenne world">
+<meta name="theme-color" content="#010608">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'">
+<link rel="stylesheet" href="./world-assets/fonts.css">
+<link rel="stylesheet" href="./world-assets/maplibre-gl.css">
+<link rel="stylesheet" href="./world-assets/board.css">
+<link rel="stylesheet" href="./world-assets/world.css">
+<link rel="stylesheet" href="./world-assets/inspect.css">
+<link rel="stylesheet" href="./world-assets/nearby.css">
+<link rel="stylesheet" href="./world-assets/orbits.css">
+<title>Cheyenne | World tracking board</title>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"></div>
+    <div><h1>Cheyenne</h1><div class="brand-sub">OSINT Tracking Board</div></div>
+  </div>
+  <span class="tag">World</span>
+  <div class="clock">
+    <div class="clock-main"><span id="clock-time">--:--:--</span><span class="clock-z">Z</span></div>
+    <div class="clock-sub" id="clock-date"></div>
+  </div>
+</header>
+<main id="map" aria-label="World tracking board">
+  <div id="globe"></div>
+  <div id="points"></div>
+  <div id="pins"></div>
+  <svg id="area-line" aria-hidden="true"><path></path></svg>
+  <div id="area-surface" hidden><div id="area-box" hidden></div></div>
+  <div id="controls" hidden>
+    <button id="grid" class="on" aria-pressed="true">Grid</button>
+    <button id="night" class="on" aria-pressed="true">Night</button>
+    <button id="reset">Reset</button>
+    <button id="minus" aria-label="Zoom out">-</button>
+    <button id="plus" aria-label="Zoom in">+</button>
+  </div>
+  <div id="attribution">Natural Earth</div>
+</main>
+<aside id="reports" class="panel">
+  <div class="panel-head" id="world-menu">
+    <button id="world-regions" aria-controls="world-options">Regions {count}</button>
+    <button id="world-layers" aria-controls="world-options">Layers</button>
+    <button id="world-toggle" aria-controls="world-options" aria-expanded="true">Hide</button>
+  </div>
+  <div class="panel-body" id="world-options">
+    <div id="area-tools" hidden>
+      <button id="area-draw" aria-pressed="false">Draw area</button>
+      <button id="area-view">Use view</button>
+      <button id="area-fit" hidden>Fit</button>
+      <button id="area-clear" hidden>Clear</button>
+    </div>
+    <div id="area-message" role="status" hidden></div>
+    <nav id="regions" aria-label="Open a region">{links}</nav>
+    <div class="panel-head"><span>Map layers</span></div>
+    <div id="layers" aria-label="Map layers"></div>
+    <a id="world-mode" href="?simple">Use flat map</a>
+    <div id="status" role="status">Loading published reports...</div>
+  </div>
+</aside>
+<dialog id="detail">
+  <form method="dialog"><button>Close</button></form>
+  <div id="rows"></div>
+</dialog>
+<script type="module" src="./world-assets/world.js"></script>
+</body>
+</html>

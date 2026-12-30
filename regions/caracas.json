@@ -1,0 +1,11 @@
+{
+  "id": "caracas",
+  "name": "Caracas",
+  "country": "VE",
+  "timezone": "America/Caracas",
+  "languages": ["en", "es"],
+  "bbox": [-69.4, 8.7, -64.4, 12.2],
+  "view_bbox": [-68.5, 9.5, -65.3, 11.6],
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

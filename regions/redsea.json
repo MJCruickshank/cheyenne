@@ -1,0 +1,14 @@
+{
+  "id": "redsea",
+  "name": "Red Sea and Yemen",
+  "country": "YE",
+  "timezone": "Asia/Aden",
+  "languages": ["en", "es"],
+  "bbox": [32, 10.5, 54.5, 30.5],
+  "view_bbox": [32.2, 11, 54.3, 30.2],
+  "maritime_bbox": [32.2, 10.5, 54.5, 30.2],
+  "center": [41.5, 16],
+  "wide_traffic": true,
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}

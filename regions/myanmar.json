@@ -1,0 +1,13 @@
+{
+  "id": "myanmar",
+  "name": "Myanmar and the Thai border",
+  "country": "MM",
+  "timezone": "Asia/Yangon",
+  "languages": ["en", "es"],
+  "bbox": [91, 9, 101.7, 29],
+  "view_bbox": [91.7, 9.3, 101.4, 28.7],
+  "maritime_bbox": [91, 9, 99.1, 21.2],
+  "center": [96.4, 19.7],
+  "layers": ["aviation", "maritime", "hazards", "imagery"],
+  "feeds": []
+}
