@@ -185,6 +185,12 @@ Use one registration or ICAO address with `--case` to save the records and their
 python3 tools/flight_log.py ID --start S --end E
 ```
 
+**Route comparison**
+
+Run `python3 tools/flight_route.py flight CALLSIGN` to compare 72 hours of tracks with the previous 30 days.
+For airline codes, put a JSON map such as `{"XX":"XXX"}` in `airlines.json` beside `flights.db`.
+A deviation does not show the cause.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
