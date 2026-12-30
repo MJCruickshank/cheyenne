@@ -27,6 +27,8 @@ def review(archive, world, args):
         case = flight_archive.case_export(archive, term, **filters)
         context = flight_analysis.package_context(world, case)
         return 'application/zip', flight_analysis.package(case, archive=archive, context=context)
+    elif op == 'paired':
+        result = flight_analysis.paired_tracks(flight_archive.case_export(archive, term, **filters))
     else:
         raise ValueError('Select a flight analysis.')
     return 'application/json', encode(result).encode('ascii')

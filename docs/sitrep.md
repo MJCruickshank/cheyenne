@@ -243,3 +243,5 @@ Open Sources to compare the last full hour with the same local hour and weekday 
 Select Evidence ZIP to save reports, tracks, and available notices. Use `--verify` in `tools/flight_log.py` to compare the file contents against the manifest.
 
 Open Notice revisions to compare two versions. Read the original notice before flight.
+
+Select ADS-B comparison to compare positions and altitudes from two sources. Circles and crosses identify the sources.

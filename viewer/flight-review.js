@@ -7,6 +7,7 @@ const actions = [
   ['identity','Identity'],
   ['wind','Wind'],
   ['package','Evidence ZIP','zip'],
+  ['paired','ADS-B comparison'],
 ];
 
 function element(tag,text) {
@@ -72,6 +73,36 @@ function wind(data) {
       } else line.append(' / No matching wind field');
       item.append(line);
     }
+  }
+}
+
+function paired(data) {
+  output.append(element('p',data.pairs.length + ' matched pairs / ' + data.unpaired + ' unmatched reports'));
+  if (!data.pairs.length) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 360 160');
+  svg.setAttribute('aria-label','Matched tracks. Circles show the first source. Crosses show the second.');
+  const mid = data.pairs[0].left;
+  const project = p => [((p.lon-mid.lon+540)%360-180)*Math.cos(mid.lat*Math.PI/180),-p.lat];
+  const lines = ['left','right'].map(side => data.pairs.map(row => project(row[side])));
+  const xs = lines.flat().map(p => p[0]), ys = lines.flat().map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  const k = Math.min(336/Math.max(.001,Math.max(...xs)-x),136/Math.max(.001,Math.max(...ys)-y));
+  for (const [i,line] of lines.entries()) {
+    const path = document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',line.map(([a,b]) => {
+      const move = 'M' + (12+k*(a-x)) + ' ' + (12+k*(b-y));
+      return move + (i ? 'm-3 -3l6 6m-6 0l6 -6' : 'm-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0');
+    }).join(' '));
+    svg.append(path);
+  }
+  output.append(svg,element('p','Circle / ' + mid.source + '   Cross / ' + data.pairs[0].right.source));
+  for (const p of data.pairs) {
+    const item = element('details','');
+    const height = p.altitude_ft == null ? 'Height unknown' : p.altitude_ft + ' ft difference';
+    item.append(element('summary',utc(p.time) + ' / ' + p.distance_nm + ' NM / ' + height + ' / ' + p.seconds + ' s apart'));
+    for (const j of [p.left,p.right]) item.append(element('p',[j.source,utc(j.time),j.lat,j.lon,j.altitude_ft ?? 'No altitude'].join(' / ')));
+    output.append(item);
   }
 }
 

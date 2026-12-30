@@ -1,3 +1,4 @@
+from bisect import bisect_left, bisect_right
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +12,7 @@ import common
 from meteo import CYCLE, STEP
 from . import flight_archive
 from .products import _read
+from .regions import distance_nm
 from .flight_links import observed_day, tail
 from .flight_package import package, package_context, records, verify_package
 
@@ -146,3 +148,52 @@ def route_weather(analysis, cache=None, field='wind250'):
                 continue
     result['missing'] = len(points) - len(choices)
     return result
+
+
+def _samples(case):
+    data = case['evidence']
+    tracks = {name: {} for name in flight_archive.FEEDS}
+    for record in data['records']:
+        if record['identity'] != data['identity']:
+            raise ValueError('Select one aircraft.')
+        for row in reports(record):
+            t = row['time']
+            if not data['start'] <= t <= data['end']:
+                continue
+            points = tracks[row['source']]
+            point = {key: row.get(key) for key in ('time', 'lon', 'lat', 'source', 'altitude_ft', 'flight', 'ground')}
+            if t in points and point != points[t]:
+                point = dict(time=t, conflict=True)
+            points[t] = point
+    return {name: [points[t] for t in sorted(points)] for name, points in tracks.items()}
+
+
+def paired_tracks(case):
+    tolerance = 15
+    tracks = _samples(case)
+    left, right = tracks['adsbfi'], tracks['adsblol']
+    times = [point['time'] for point in right]
+    options = []
+    for i, a in enumerate(left):
+        if a.get('conflict'):
+            continue
+        t = a['time']
+        for j in range(bisect_left(times, t - tolerance), bisect_right(times, t + tolerance)):
+            if not right[j].get('conflict'):
+                options.append((abs(times[j] - t), i, j))
+    used_left, used_right, pairs = set(), set(), []
+    for seconds, i, j in sorted(options):
+        if i in used_left or j in used_right:
+            continue
+        a, b = left[i], right[j]
+        used_left.add(i)
+        used_right.add(j)
+        distance = _distance(a, b)
+        x, y = a['altitude_ft'], b['altitude_ft']
+        altitude = None if x is None or y is None else abs(x - y)
+        pairs.append(dict(time=max(a['time'], b['time']), seconds=seconds, distance_nm=round(distance, 3),
+                          altitude_ft=altitude, left=a, right=b))
+    return dict(pairs=sorted(pairs, key=lambda p: p['time']), tolerance_seconds=tolerance,
+                unpaired=len(left) + len(right) - 2 * len(pairs))
+def _distance(a, b):
+    return distance_nm(a['lon'], a['lat'], b['lon'], b['lat'])
