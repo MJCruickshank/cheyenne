@@ -452,6 +452,7 @@ export function trafficLayer(host,open,onView,drawNames) {
         button.setAttribute('aria-label',button.getAttribute('aria-label') + ' / ' + term('military') + ' ' + military);
       }
       if (traffic.length > 1) button.classList.add('grouped');
+      flightLinks.mark(button,traffic);
       const labeled = caption(button,group,boxes,w,top,bottom,close);
       if (!labeled && traffic.length > 1) {
         const count = document.createElement('b');
@@ -466,3 +467,80 @@ export function trafficLayer(host,open,onView,drawNames) {
     return reserved.length ? boxes.slice(reserved.length) : boxes;
   };
 }
+
+export const flightLinks = (() => {
+  const enabled = new Set();
+  const text = (en,es) => document.documentElement.lang === 'es' ? es : en;
+  const title = status => status === 'confirmed' ?
+    text('Confirmed links','V\u00ednculos confirmados') : text('Unverified links','V\u00ednculos sin verificar');
+  const caution = () => text('Unverified links can include rumors. A link does not identify passengers or prove ownership.',
+    'Un grupo puede incluir rumores. Un v\u00ednculo no identifica pasajeros ni demuestra la propiedad.');
+  function node(tag,cls,value) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (value) el.textContent = value;
+    return el;
+  }
+  function controls(panel,layers,refresh) {
+    if (!Array.isArray(layers) || !layers.length) return;
+    const box = node('div','flight-options');
+    for (const status of ['confirmed','unverified']) {
+      if (!layers.includes(status)) continue;
+      const label = node('label','');
+      const check = node('input','');
+      check.type = 'checkbox';
+      check.id = 'links-' + status;
+      check.checked = enabled.has(status);
+      check.onchange = () => {
+        if (check.checked) enabled.add(status);
+        else enabled.delete(status);
+        refresh();
+      };
+      label.append(check,node('span','link-ring ' + status),title(status));
+      box.append(label);
+    }
+    box.append(node('p','',caution()));
+    panel.append(box);
+  }
+  function links(row) {
+    return enabled.size && Array.isArray(row.flight_links) ?
+      row.flight_links.filter(item => enabled.has(item?.status)) : [];
+  }
+  function mark(button,rows) {
+    if (!enabled.size) return;
+    const found = new Set();
+    for (const row of rows) {
+      for (const item of links(row)) found.add(item.status);
+      if (found.size === enabled.size) break;
+    }
+    for (const status of found) {
+      const ring = node('span','link-ring ' + status);
+      ring.setAttribute('aria-hidden','true');
+      button.append(ring);
+      button.setAttribute('aria-label',button.getAttribute('aria-label') + ' / ' + title(status));
+    }
+  }
+  function details(parent,row) {
+    const items = links(row);
+    if (!items.length) return;
+    const box = node('section','flight-evidence');
+    box.append(node('p','mini',caution()));
+    for (const item of items) {
+      const line = node('p','',item.label);
+      const source = node('a','mini',[item.source,item.date].filter(Boolean).join(' / '));
+      try {
+        const url = new URL(item.url);
+        if (url.protocol !== 'https:' || url.username || url.password) continue;
+        source.href = url.href;
+      } catch {
+        continue;
+      }
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      box.append(node('b','link-tag ' + item.status,title(item.status)),line,source);
+      if (item.status === 'confirmed') box.append(node('p','mini',item.from + ' - ' + item.through + ' UTC'));
+    }
+    parent.append(box);
+  }
+  return {controls,mark,details,search:row => links(row).map(item => item.label).join(' '),reset:() => enabled.clear()};
+})();

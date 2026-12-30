@@ -22,6 +22,13 @@ Set `bgp` to `true` in the profile with the `internet` layer. RIPEstat counts ca
 
 Select `aviation` for aircraft and `maritime` for ships. For private, noncommercial use, set `compare_aircraft` to `true` to compare adsb.fi with adsb.lol.
 
+**Aircraft associations**
+
+Use `--flight-groups FILE` for unverified links from a saved [Widely Reported export](https://widelyreported.org/api/adsb/exportGroups).
+Use `--flight-confirmations FILE` for a JSON list of reviewed links. Set `reviewed` to `true` for each link.
+Include `icao`, `tail`, `label`, `source`, and an independent HTTPS `url`. Use YYYY-MM-DD for `date`, `from`, and `through`.
+Keep the files outside the site and use the same files for overlapping regions. Matching links are public in exported snapshots even with both layers off, and older copies can retain them.
+
 **Hazards**
 
 The `hazards` layer shows USGS earthquake reports for seven days and NASA FIRMS heat detections for 24 hours.

@@ -218,6 +218,7 @@ function showEvent(id) {
       field(row.flag && row.flag !== 'unknown' ? 'reportedFlag' : 'flag',registration(row));
     } else {
       field('role',row.role);
+      flightLinks.details(detail,row);
       field('registration',row.registration);
     }
     field('operator',row.operator);
@@ -580,6 +581,7 @@ function sidebar() {
       $('layer-list').append(label);
     }
   }
+  flightLinks.controls($('layer-list'),snapshot.flight_layers,render);
   air.layer($('layer-list'));
   for (const kind of ['country','border','lake','river','satellite']) {
     if (!map?.layers.has(kind)) continue;
@@ -606,6 +608,7 @@ function reset() {
   document.body.classList.remove('all-tracks','no-auto-tracks');
   active = defaultLayers();
   air.reset();
+  flightLinks.reset();
   if (map) for (const [kind,on] of map.layers) {
     const start = kind !== 'satellite';
     if (on !== start) map.showLayer(kind,start);

@@ -11,6 +11,7 @@ import common
 from .collector import write_file
 from .regions import ROOT, identifier, map_path, point
 from .places import mark_references
+from .flight_links import attach
 from .products import add_products
 from .trends import load_trends
 from .store import WEEK, digest, encode, snapshot
@@ -139,6 +140,7 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
     output = Path(output)
     check_output(output)
     data = snapshot(db, region, sources, now)
+    attach(data, output.parent if world else output, flight_groups, flight_confirmations)
     if detections is not None:
         from .detections import load_detections
         data['detections'] = load_detections(detections, data['region']['bbox'], output)

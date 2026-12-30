@@ -133,11 +133,13 @@ def classify(row, military_source=None, caution=""):
 
 def merge_aircraft(row, other):
     caution = _caution(row) or _caution(other)
-    for field in ("model", "registration", "flight"):
+    for field in ("registration", "model", "flight"):
         left, right = row.get(field), other.get(field)
         if not left or not right or "unknown" in (left, right):
             continue
         if left.upper().replace("-", "") != right.upper().replace("-", ""):
+            if field == "registration":
+                row["registration_conflict"] = True
             caution = "The feeds report different aircraft details. The source has no military flag."
             break
     for field in ("description", "model", "operator", "registration", "rotorcraft", "emitter", "flight"):

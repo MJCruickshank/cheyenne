@@ -138,6 +138,7 @@ function show(id, ids, detailsOnly = false) {
       h('button', {onclick:() => { $('#detail').close(); inspection.close(); view.focus(xy); }}, 'Locate'),
       row.metric === 'transport' && h('button',{onclick:() => showArea(row)},'Nearby'),
       h('a', {href:row.region.link.href}, 'Open ' + row.region.code)));
+    flightLinks.details(rows.lastElementChild,row);
   }
   rows.parentElement.scrollTop = 0;
   $('#detail').showModal();
@@ -272,6 +273,7 @@ function refresh() {
   traffic = positions(selected.filter(included));
   const panel = $('#layers');
   panel.replaceChildren();
+  flightLinks.controls(panel,regions.flatMap(r => r.flightLayers || []),refresh);
   counters.clear();
   const catalog = new Map();
   for (const region of regions) for (const row of region.orbits || []) {
@@ -373,6 +375,7 @@ async function load(region) {
       region.bounds = data.region?.bbox;
       region.comparedAt = data.compared_at;
       region.showSavedTraffic = data.region?.show_saved_traffic === true;
+      region.flightLayers = data.flight_layers;
       region.reports = data.events.concat(data.ground || []);
       region.locations = data.locations;
       region.orbits = Array.isArray(data.orbits) ? data.orbits : null;
@@ -531,6 +534,7 @@ async function start() {
   $('#reset').onclick = () => {
     document.body.classList.remove('all-tracks','no-auto-tracks');
     orbitView.reset();
+    flightLinks.reset();
     disabled.clear();
     for (const cat of optionalLayers) disabled.add(cat);
     craft.value = 'all';
