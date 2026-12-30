@@ -191,6 +191,12 @@ Run `python3 tools/flight_route.py flight CALLSIGN` to compare 72 hours of track
 For airline codes, put a JSON map such as `{"XX":"XXX"}` in `airlines.json` beside `flights.db`.
 A deviation does not show the cause.
 
+**Watchlist**
+
+Run `python3 tools/flight_watch.py add flight CALLSIGN` to watch a flight.
+Use `tail` for a registration or `hex` for an ICAO address.
+Use `list` to get an ID for `detail`, `pause`, or `resume`.
+
 **HTTPS server**
 
 Use a separate port and keep the TLS files and accounts outside the site.
