@@ -9,6 +9,18 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: uv==0.9.18
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --group board --group checks
 ARG PROFILE=dev
+RUN case "$PROFILE" in \
+        browser) packages="libatomic1" ;; \
+        desktop) packages="binutils git libarchive-tools xz-utils" ;; \
+        *) exit 0 ;; \
+    esac && apt-get update && apt-get install -y --no-install-recommends $packages && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN case "$PROFILE" in \
+        browser) uv sync --locked --inexact --group browser && /opt/venv/bin/python -m playwright install --with-deps chromium --only-shell ;; \
+        desktop) uv sync --locked --inexact --group desktop ;; \
+        dev) true ;; \
+        *) exit 1 ;; \
+    esac
 ENV HOME=/tmp
 ENTRYPOINT ["uv", "run", "--offline", "--no-sync", "poe"]
 

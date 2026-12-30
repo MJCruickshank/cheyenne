@@ -8,13 +8,31 @@ if [ "$backend" = auto ]; then
 fi
 version=3.12
 profile=dev
+case "$task" in
+    test39) version=3.9; task=test ;;
+    test312) task=test ;;
+    browser|desktop) profile=$task ;;
+esac
+
+case "$task" in
+    desktop) dirs='desktop desktop/dist' ;;
+    *) dirs='' ;;
+esac
+for dir in $dirs; do
+    if [ -L "$dir" ]; then echo "Use a local directory for $dir." >&2; exit 1; fi
+done
+
 if [ "$backend" = uv ]; then
     command -v uv >/dev/null || { echo 'Install rootless Podman or uv.' >&2; exit 1; }
     test ! -L .venv-dev || exit 1
     export UV_PROJECT_ENVIRONMENT=".venv-dev/tasks-$version"
     set -- --locked --python "$version" --group board --group checks
+    case "$profile" in
+        browser|desktop|maps) set -- "$@" --group "$profile" ;;
+    esac
     case "$task" in
         bootstrap) exec uv sync "$@" ;;
+        browser) uv run "$@" python -m playwright install chromium --only-shell ;;
         clean)
             for dir in .venv-dev/tasks-3.9 .venv-dev/tasks-3.12; do
                 if [ -f "$dir/pyvenv.cfg" ]; then rm -rf -- "$dir"; fi
@@ -33,11 +51,27 @@ if [ "$task" = clean ]; then
         localhost/cheyenne-maps:3.12 localhost/cheyenne-deploy:3.12
 fi
 set -- --build-arg "PROFILE=$profile"
+if [ "$version" = 3.9 ]; then
+    set -- "$@" --build-arg PYTHON_IMAGE=docker.io/library/python:3.9-slim-bookworm@sha256:a02e9c5406c416c504d6c9a1a306ff4080c3173f1008d192f953bd20382a2d5c
+fi
 image=$(podman --remote=false build --quiet --layers --pull=missing "$@" --tag "localhost/cheyenne-$profile:$version" .)
 if [ "$task" = bootstrap ]; then exit 0; fi
 
 set -- --rm --pull=never --read-only --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges
 case "$task" in
+    test|desktop-test)
+        set -- "$@" --network=none --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=768m ;;
+    browser)
+        set -- "$@" --shm-size=512m ;;
+    desktop)
+        mkdir -p desktop/dist
+        epoch=${SOURCE_DATE_EPOCH-$(git log -1 --format=%ct)}
+        exec podman --remote=false run "$@" --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=6g \
+            --env "SOURCE_DATE_EPOCH=$epoch" --volume "$PWD/desktop/dist:/out:Z" --entrypoint sh "$image" -ec '
+                cp -R /work /tmp/build
+                cd /tmp/build
+                uv run --offline --no-sync poe desktop
+                cp -R desktop/dist/. /out/' ;;
     dev)
         set -- "$@" --publish 127.0.0.1:8642:8642 --env BOARD_BIND=0.0.0.0 \
             --volume cheyenne-board-data:/work/data --volume cheyenne-board-cache:/work/.cache ;;

@@ -7,3 +7,5 @@ help:
 
 $(tasks):
 	@sh tools/dev.sh $@
+
+test: test39 test312

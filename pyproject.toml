@@ -17,6 +17,13 @@ desktop = [{include-group = "intel"}, "certifi", "pyinstaller>=6.10; python_vers
 
 [tool.poe]
 executor.type = "simple"
+shell_interpreter = "sh"
 
 [tool.poe.tasks]
 dev = "python server.py --host ${BOARD_BIND:-127.0.0.1}"
+lint = { shell = "python -m pyflakes *.py tests" }
+unit = "python -m pytest -p no:cacheprovider -m 'not browser' -q"
+test = ["lint", "unit"]
+browser = "python -m pytest -p no:cacheprovider -m browser -q"
+desktop-test = { cmd = "npm test", cwd = "desktop" }
+desktop = { shell = "npm ci && npm test && npm run build:server && node scripts/smoke-server.js && npx electron-builder --publish never", cwd = "desktop", env = { CHEYENNE_BUILD_PYTHON = "python" } }

@@ -262,3 +262,5 @@ Use Git, Make, and rootless Podman on Linux. The image includes Python, uv, Poe,
 If Podman is absent, Make uses local uv. Use `BACKEND=uv` to select it. Install the system tools for each local task.
 
 Use `make help` to list the tasks. Use `make dev` to start the board on port 8642. Use `make clean` to remove the task images or Python environments.
+
+Use `make test` for Python 3.9 and 3.12. Use `make browser` for Chromium and `make desktop-test` for Node.js. Use `make desktop` to build the app on a supported system.
