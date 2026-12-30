@@ -8,6 +8,7 @@ const actions = [
   ['wind','Wind'],
   ['package','Evidence ZIP','zip'],
   ['paired','ADS-B comparison'],
+  ['approaches','Approaches'],
 ];
 
 function element(tag,text) {
@@ -106,6 +107,18 @@ function paired(data) {
   }
 }
 
+function approaches(data) {
+  const message = {possible:'Possible go-around',inconclusive:'Insufficient continuous altitude data',none:'No matching approach pattern'};
+  output.append(element('p',message[data.status]),element('p','The track alone cannot establish a landing attempt.'));
+  for (const entry of data.events) {
+    const item = section(entry.source + ' / ' + message[entry.status] + ' / ' + utc(entry.start) + ' to ' + utc(entry.end),entry.low_ft + ' ft low / ' + entry.peak_ft + ' ft peak');
+    const details = element('details','');
+    details.append(element('summary','Show altitude reports'));
+    for (const [t,x,y,alt] of entry.track) details.append(element('p',utc(t) + ' / ' + y + ', ' + x + ' / ' + alt + ' ft'));
+    item.append(details);
+  }
+}
+
 let pending, download;
 
 function clear() {
@@ -160,6 +173,7 @@ async function run(op,label,ext) {
     }
     const data = await r.json();
     if (pending !== controller) return;
+    const display = {identity,wind,paired,approaches};
     display[op](data);
     status.textContent = label + ' / ' + q + ' / UTC';
   } catch (error) {

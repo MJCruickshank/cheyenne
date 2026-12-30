@@ -40,6 +40,8 @@ def main():
                 parser.error('Omit --anomalies, --limit, and --before for a case.')
             page = flight_archive.case_export(args.archive, args.term, start=args.start, end=args.end,
                                               region=args.region)
+            if args.approaches:
+                page = flight_analysis.approaches(page)
             if args.pairs:
                 page = flight_analysis.paired_tracks(page)
             if args.package:

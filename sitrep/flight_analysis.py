@@ -195,5 +195,80 @@ def paired_tracks(case):
                           altitude_ft=altitude, left=a, right=b))
     return dict(pairs=sorted(pairs, key=lambda p: p['time']), tolerance_seconds=tolerance,
                 unpaired=len(left) + len(right) - 2 * len(pairs))
+
+
 def _distance(a, b):
     return distance_nm(a['lon'], a['lat'], b['lon'], b['lat'])
+
+
+def _runs(points):
+    run = []
+    for p in points:
+        height = p.get('altitude_ft')
+        if run:
+            last = run[-1]
+            dt = p['time'] - last['time']
+            if (dt > 180 or p.get('conflict') or p['flight'] != last['flight']
+                    or _distance(last, p) > 1 + dt / 8):
+                yield run, False
+                run = []
+        if p.get('ground') or type(height) not in (int, float) or height <= 0:
+            if run:
+                yield run, bool(p.get('ground'))
+                run = []
+            continue
+        if run and abs(height - run[-1]['altitude_ft']) > 150 + 125 * dt:
+            yield run, False
+            run = []
+        run.append(p)
+    if run:
+        yield run, False
+
+
+def _approach_candidates(run, landed):
+    heights = [p['altitude_ft'] for p in run]
+    skip = 0
+    for i in range(2, len(run)):
+        low = heights[i]
+        if (i < skip or not 100 <= low <= 3500 or not heights[i-2] > heights[i-1] > low
+                or (i+1 < len(run) and heights[i+1] < low)):
+            continue
+        start = i - 2
+        while start and heights[start-1] >= heights[start] and run[i]['time'] - run[start-1]['time'] <= 360:
+            start -= 1
+        if heights[start] - low < 700 or run[i]['time'] - run[start]['time'] < 30:
+            continue
+        status, peak, end = 'inconclusive', i, i
+        for j in range(i+1, len(run)):
+            if run[j]['time'] - run[i]['time'] > 1800 or heights[j] < 100:
+                break
+            end = j
+            if heights[j] > heights[peak]:
+                peak = j
+            if (peak >= i+2 and heights[peak] - low >= 700 and j >= peak+2
+                    and heights[j-2] > heights[j-1] > heights[j] and heights[j] <= 3500
+                    and heights[peak] - heights[j] >= 700 and run[j]['time'] - run[i]['time'] >= 90
+                    and _distance(run[i], run[j]) <= 8):
+                status = 'possible'
+                break
+        if landed and heights[peak] - low < 700:
+            continue
+        skip = end + 1
+        yield dict(start=run[start]['time'], end=run[end]['time'], low_ft=low, peak_ft=heights[peak], status=status,
+                   source=run[i]['source'], flight=run[i]['flight'],
+                   track=[[p['time'], p['lon'], p['lat'], p['altitude_ft']] for p in run[start:end+1]])
+
+
+def approaches(case):
+    candidates = []
+    for points in _samples(case).values():
+        for run, landed in _runs(points):
+            candidates.extend(_approach_candidates(run, landed))
+    events = []
+    for row in sorted(candidates, key=lambda a: (a['status'] != 'possible', a['start'])):
+        if not any(r['source'] != row['source'] and r['flight'] == row['flight']
+                   and max(r['start'], row['start']) <= min(r['end'], row['end']) for r in events):
+            events.append(row)
+    status = events[0]['status'] if events else 'none'
+    return dict(events=sorted(events, key=lambda r: r['start']), status=status,
+                note='Reported altitude can differ from height above ground. A low pass can give the same result.')

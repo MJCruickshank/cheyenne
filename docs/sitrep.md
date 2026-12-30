@@ -245,3 +245,5 @@ Select Evidence ZIP to save reports, tracks, and available notices. Use `--verif
 Open Notice revisions to compare two versions. Read the original notice before flight.
 
 Select ADS-B comparison to compare positions and altitudes from two sources. Circles and crosses identify the sources.
+
+Select Approaches to find a descent, a climb, and a second descent. The track cannot establish a go-around.
