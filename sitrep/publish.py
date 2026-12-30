@@ -160,6 +160,9 @@ def export(db, region, sources, output, now=None, *, world=False, land=None, pro
         data['airspace'] = read_airspace(region, now)
     if 'locations' in region:
         data['locations'] = locations(region, data['region']['bbox'])
+    if history:
+        from .history import enrich
+        enrich(db, region, sources, data, now)
     files = assets(region, land=land)
     products = add_products(files, products_dir, data['region']['bbox'], output, region=region)
     if products:

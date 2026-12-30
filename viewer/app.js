@@ -6,6 +6,7 @@ import {notebook} from './notebook.js';
 import {mapTools} from './map-tools.js';
 import {openBoard,openContents,readView,viewLink} from './board.js';
 import {tr} from './i18n.js';
+import {replayControls,searchCoverage} from './replay.js';
 import {airspace} from './airspace.js';
 import {inspector} from './inspect.js';
 import {nearbyPanel} from './nearby.js';
@@ -93,6 +94,7 @@ const warning = text => {
   $('alert').hidden = !text;
   $('alert').textContent = text;
 };
+const coverage = searchCoverage($('workspace'),node);
 const air = airspace({clock:now,t,node,button,link,popup,showSources,updateHealth,selectReport,extraShips,shipSummary,
   getMap:() => textOnly ? null : map,
   showMap() {
@@ -420,6 +422,7 @@ function checkSummary(check) {
 }
 function showSources() {
   const items = [node('h2',t('sources')),node('p',region.timezone)];
+  if (snapshot.coverage?.length) items.push(coverage.details(snapshot,stamp));
   if (trafficGroups.size) {
     const box = node('section',undefined,'traffic-status');
     box.append(node('h3',t('regionalPositions')));
@@ -523,6 +526,7 @@ function sidebar() {
   const sel = $('category');
   sel.replaceChildren(new Option(t('allLayers'),''));
   $('layer-list').replaceChildren();
+  coverage.controls($('layer-list'),snapshot.coverage,map);
   orbitView?.controls($('layer-list'),Array.isArray(snapshot.orbits));
   if (region.show_saved_traffic && region.layers.some(cat => ['aviation','maritime'].includes(cat))) {
     $('layer-list').append(staleSwitch('hide-stale'));
@@ -613,6 +617,7 @@ function reset() {
   active = defaultLayers();
   air.reset();
   flightLinks.reset();
+  coverage.reset();
   if (map) for (const [kind,on] of map.layers) {
     const start = kind !== 'satellite';
     if (on !== start) map.showLayer(kind,start);
@@ -945,6 +950,7 @@ function drawFacts(items,events,hidden) {
     inFrame = locate;
     marks?.draw();
     orbitView?.draw();
+    coverage.draw(map);
     air.view(visible,staleSources);
     const counts = countVisible(visible,locate);
     for (const row of hidden) {

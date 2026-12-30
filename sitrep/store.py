@@ -142,6 +142,9 @@ def connect(path):
         CREATE TABLE IF NOT EXISTS checks (
             source TEXT PRIMARY KEY, checked INTEGER, success INTEGER, due INTEGER,
             failures INTEGER, error TEXT, count INTEGER);
+        CREATE TABLE IF NOT EXISTS transport_checks (
+            checked INTEGER, source TEXT, scope TEXT, payload TEXT NOT NULL,
+            PRIMARY KEY(checked,source,scope)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS aircraft_samples (
             source TEXT PRIMARY KEY, area TEXT, payload TEXT);
         CREATE TABLE IF NOT EXISTS aircraft_comparison (
@@ -204,6 +207,8 @@ def ingest(db, source, region, items, now):
                 area = scope(region, 'maritime')
                 db.execute('INSERT INTO aishub_counts VALUES(?,?,?,?,?)', (area, *counts))
         if transport:
+            from .history import record_check
+            record_check(db, region, source, now, count)
             old = db.execute('SELECT id FROM events WHERE source=?', (source['id'],)).fetchall()
             absent = [(r['id'],) for r in old if r['id'] not in present]
             db.executemany('DELETE FROM events WHERE id=?', absent)
@@ -213,11 +218,14 @@ def ingest(db, source, region, items, now):
     return count
 
 
-def failure(db, source, now, reason, retry=0):
+def failure(db, source, now, reason, retry=0, region=None):
     prev = check(db, source['id'])
     failures = prev.get('failures', 0) + 1
     wait = max(retry, source['interval'], min(3600, 60 * 2 ** min(failures, 6)))
     with db:
+        if region and source.get('category') in TRANSPORT:
+            from .history import record_check
+            record_check(db, region, source, now, None)
         if source.get('category') == 'aviation':
             db.execute('DELETE FROM aircraft_comparison')
             db.execute('UPDATE aircraft_last_seen SET absent=NULL WHERE absent IS NOT NULL')

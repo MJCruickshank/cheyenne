@@ -225,3 +225,7 @@ Add `--flights` to let all readers see the archive and the writer change watches
 python3 tools/serve_world.py --accounts FILE --init-accounts
 python3 tools/serve_world.py --accounts FILE --root dist/world --cert CERT --key KEY --activity STAMP
 ```
+
+## Review reports
+
+Use `--history` to include search areas. Select Search coverage in Layers and open Sources for results. A search does not show the limits of radio reception.

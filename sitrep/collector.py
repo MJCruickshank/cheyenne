@@ -188,7 +188,7 @@ def collect(db, region, pairs, now=None):
             except Exception as error:
                 reason = 'Invalid data'
                 log(source['id'], type(error).__name__)
-            failure(db, source, checked, reason, retry)
+            failure(db, source, checked, reason, retry, region)
             log(source['id'], reason)
 
     finished = now if fixed_time else int(time.time())
