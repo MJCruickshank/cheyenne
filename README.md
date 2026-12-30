@@ -169,6 +169,31 @@ How it is built and released is described in [desktop/README.md](desktop/README.
 The app tells you when a new version is out. On Windows and with the Linux AppImage it installs the
 update itself; on macOS and with the `.deb` it takes you to the download page.
 
+### Nix and rootless Podman
+
+On x86_64 or aarch64 Linux, enable Nix flakes. In the checkout, use
+`nix build` to build the Python package and `nix build --rebuild` to compare a second build.
+
+| Task | Nix | Rootless Podman |
+| --- | --- | --- |
+| Start the Python board | `nix run .#board` | `nix run .#podman -- dev` |
+| Start the globe with 16 regions | `nix run .#world` | `nix run .#podman -- world` |
+| Use saved maps and reports | `nix run .#world -- --offline` | `nix run .#podman -- world-offline` |
+| Replace both passwords | `nix run .#world -- --reset-logins` | `nix run .#podman -- world-reset` |
+
+Open the board at `http://localhost:8642/`. For a static export, see `nix run .#publish -- --help`.
+
+Start the globe in a terminal with Internet access the first time.
+Save the separate `reader` and `writer` passwords. At `https://localhost:9443/dynamic/world/`,
+check the SHA-256 fingerprint of the local certificate against the terminal before you sign in as `reader`.
+Collection pauses after two minutes without a viewer.
+
+Nix uses `cheyenne-world` in the XDG state and cache directories.
+Podman uses the `cheyenne-world-state` and `cheyenne-world-cache` volumes.
+With rootless Podman, use `nix develop -c make test` for the Python tests.
+With Git, Make, and rootless Podman, use `make world` to start the globe.
+Use `make nix-check` to test the flake at the current commit without a host Nix installation.
+
 ### From the source code
 
 You need Python 3.9 or newer (3.10 or newer for the optional extras) and a current desktop browser

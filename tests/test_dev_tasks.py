@@ -94,6 +94,28 @@ def test_preview_is_read_only(tmp_path):
     assert len(mounts) == 2 and all(arg.endswith(':ro,Z') for arg in mounts)
 
 
+@pytest.mark.parametrize('task', ['world', 'world-offline', 'world-reset'])
+def test_world_runtime(tmp_path, task):
+    command = 'world-live' if task == 'world' else task
+    result, calls = make_dev(tmp_path, task=task, BOARD_BIND='example.test')
+    assert result.returncode == 0, result.stderr
+    assert 'PROFILE=maps' in calls[-2]
+    run = calls[-1]
+    assert run[-2:] == ['image-id', command]
+    assert {'--read-only', '--userns=keep-id', '--cap-drop=ALL', '--log-driver=none',
+            '127.0.0.1:9443:9443', 'BOARD_BIND=0.0.0.0', 'XDG_STATE_HOME=/state',
+            'XDG_CACHE_HOME=/cache'} <= set(run)
+    assert '--tty' not in run
+    mounts = [run[i + 1] for i, arg in enumerate(run) if arg == '--volume']
+    assert mounts == ['cheyenne-world-state:/state:U', 'cheyenne-world-cache:/cache:U']
+
+
+def test_world_uv_uses_map_dependencies(tmp_path):
+    result, calls = make_dev(tmp_path, ('uv',), task='world')
+    assert result.returncode == 0, result.stderr
+    assert calls[-1][-4:] == ['--group', 'maps', 'poe', 'world-live']
+
+
 def test_transfer_requires_destination(tmp_path):
     result, calls = make_dev(tmp_path, task='deploy')
     assert result.returncode != 0 and not calls

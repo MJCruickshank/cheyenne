@@ -16,6 +16,17 @@ on:
       - "web/**"
       - "*.py"
       - "requirements.txt"
+      - "flake.nix"
+      - "flake.lock"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "tools/flit_build.py"
+      - "tools/cheyenne_cli.py"
+      - "tools/run_world.py"
+      - "tools/check_nix.sh"
+      - "sitrep/**"
+      - "viewer/**"
+      - "regions/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -41,6 +52,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Build the Nix package twice and compare the results
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: sh tools/check_nix.sh docker
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

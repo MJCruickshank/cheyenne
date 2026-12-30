@@ -41,6 +41,7 @@ def test_select_published_area(site, monkeypatch, suffix):
         api.expect(pins).to_have_count(2)
         marker = page.locator('.observation[aria-label="xx"]')
         api.expect(marker).to_be_visible()
+        marker.scroll_into_view_if_needed()
         point = marker.bounding_box()
         x, y = point['x'] + point['width']/2, point['y'] + point['height']/2
         page.locator('#area-draw').tap()

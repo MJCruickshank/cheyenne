@@ -16,5 +16,8 @@ def main():
     if sys.argv[1:2] == ['publish']:
         sys.argv.pop(1)
         script = 'publish.py'
+    elif sys.argv[1:2] == ['world']:
+        sys.argv.pop(1)
+        script = 'tools/run_world.py'
     sys.path.insert(0, str(root))
     runpy.run_path(str(root / script), run_name='__main__')

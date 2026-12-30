@@ -12,6 +12,8 @@ case "$task" in
     test39) version=3.9; task=test ;;
     test312) task=test ;;
     browser|desktop) profile=$task ;;
+    world) profile=maps; task=world-live ;;
+    world-offline|world-reset) profile=maps ;;
     prepare-map|collect|regional|static)
         profile=maps
         export REGION=${REGION:-jamaica}
@@ -94,6 +96,11 @@ case "$task" in
     dev)
         set -- "$@" --publish 127.0.0.1:8642:8642 --env BOARD_BIND=0.0.0.0 \
             --volume cheyenne-board-data:/work/data --volume cheyenne-board-cache:/work/.cache ;;
+    world-live|world-offline|world-reset)
+        if [ -t 1 ]; then set -- "$@" --tty; fi
+        set -- "$@" --log-driver=none --publish 127.0.0.1:9443:9443 --env BOARD_BIND=0.0.0.0 \
+            --env XDG_STATE_HOME=/state --volume cheyenne-world-state:/state:U \
+            --env XDG_CACHE_HOME=/cache --volume cheyenne-world-cache:/cache:U ;;
     prepare-map|collect|regional|static)
         mkdir -p .cache/sitrep
         set -- "$@" --env REGION --volume "$PWD/.cache/sitrep:/work/.cache/sitrep:Z"

@@ -47,6 +47,9 @@ collect = "python publish.py --region ${REGION:-jamaica} --collect"
 _region = "python -c 'from sitrep.regions import identifier; import sys; identifier(sys.argv[1])' ${REGION:-jamaica}"
 regional = {cmd = "python publish.py --offline --world --region ${REGION:-jamaica} --output dist/world/${REGION:-jamaica}", deps = ["_region"]}
 world = "python tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_land.zip"
+world-live = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1}"
+world-offline = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1} --offline"
+world-reset = "python tools/run_world.py --bind ${BOARD_BIND:-127.0.0.1} --reset-logins"
 static = ["regional", "world"]
 accounts = "python tools/serve_world.py --accounts private/reader/accounts.json --init-accounts"
 serve = "python tools/serve_world.py --root dist/world --accounts private/reader/accounts.json --cert private/reader/cert.pem --key private/reader/key.pem --bind ${BOARD_BIND:-127.0.0.1}"
