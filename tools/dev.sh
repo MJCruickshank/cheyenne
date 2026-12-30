@@ -12,9 +12,21 @@ case "$task" in
     test39) version=3.9; task=test ;;
     test312) task=test ;;
     browser|desktop) profile=$task ;;
+    prepare-map|collect|regional|static)
+        profile=maps
+        export REGION=${REGION:-jamaica}
+        case "$REGION" in
+            [!a-z0-9]*|*[!a-z0-9_-]*) echo 'Use a region ID.' >&2; exit 1 ;;
+        esac ;;
+    deploy)
+        : "${HOST:?Set HOST to the SSH host.}" "${DEST:?Set DEST to the target directory.}"
+        profile=deploy ;;
 esac
 
 case "$task" in
+    prepare-map|collect|regional|static) dirs='.cache .cache/sitrep data data/sitrep dist dist/world' ;;
+    accounts|serve) dirs='private private/reader dist dist/world' ;;
+    deploy) dirs='private private/transfer dist dist/world' ;;
     desktop) dirs='desktop desktop/dist' ;;
     *) dirs='' ;;
 esac
@@ -33,6 +45,7 @@ if [ "$backend" = uv ]; then
     case "$task" in
         bootstrap) exec uv sync "$@" ;;
         browser) uv run "$@" python -m playwright install chromium --only-shell ;;
+        accounts) mkdir -p private/reader ;;
         clean)
             for dir in .venv-dev/tasks-3.9 .venv-dev/tasks-3.12; do
                 if [ -f "$dir/pyvenv.cfg" ]; then rm -rf -- "$dir"; fi
@@ -75,5 +88,30 @@ case "$task" in
     dev)
         set -- "$@" --publish 127.0.0.1:8642:8642 --env BOARD_BIND=0.0.0.0 \
             --volume cheyenne-board-data:/work/data --volume cheyenne-board-cache:/work/.cache ;;
+    prepare-map|collect|regional|static)
+        mkdir -p .cache/sitrep
+        set -- "$@" --env REGION --volume "$PWD/.cache/sitrep:/work/.cache/sitrep:Z"
+        if [ "$task" != collect ]; then set -- "$@" --network=none; fi
+        if [ "$task" != prepare-map ]; then
+            mkdir -p data/sitrep
+            set -- "$@" --volume "$PWD/data/sitrep:/work/data/sitrep:Z"
+        fi
+        if [ "$task" = regional ] || [ "$task" = static ]; then
+            mkdir -p dist/world
+            set -- "$@" --env SOURCE_DATE_EPOCH --volume "$PWD/dist/world:/work/dist/world:Z"
+        fi ;;
+    accounts)
+        mkdir -p private/reader
+        set -- "$@" --network=none --volume "$PWD/private/reader:/work/private/reader:Z" ;;
+    serve)
+        set -- "$@" --publish 127.0.0.1:8443:8443 --env BOARD_BIND=0.0.0.0 \
+            --volume "$PWD/dist/world:/work/dist/world:ro,Z" --volume "$PWD/private/reader:/work/private/reader:ro,Z" ;;
+    deploy)
+        set -- "$@" --env HOST --env DEST --volume "$PWD/dist/world:/work/dist/world:ro,Z"
+        for name in id_ed25519 known_hosts; do
+            file="private/transfer/$name"
+            test -f "$file" && test ! -L "$file" || { echo "Supply $file." >&2; exit 1; }
+            set -- "$@" --volume "$PWD/$file:/work/$file:ro,Z"
+        done ;;
 esac
 exec podman --remote=false run "$@" "$image" "$task"

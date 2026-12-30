@@ -27,3 +27,12 @@ test = ["lint", "unit"]
 browser = "python -m pytest -p no:cacheprovider -m browser -q"
 desktop-test = { cmd = "npm test", cwd = "desktop" }
 desktop = { shell = "npm ci && npm test && npm run build:server && node scripts/smoke-server.js && npx electron-builder --publish never", cwd = "desktop", env = { CHEYENNE_BUILD_PYTHON = "python" } }
+prepare-map = "python tools/prepare_map.py --region ${REGION:-jamaica}"
+collect = "python publish.py --region ${REGION:-jamaica} --collect"
+_region = "python -c 'from sitrep.regions import identifier; import sys; identifier(sys.argv[1])' ${REGION:-jamaica}"
+regional = {cmd = "python publish.py --offline --world --region ${REGION:-jamaica} --output dist/world/${REGION:-jamaica}", deps = ["_region"]}
+world = "python tools/prepare_world.py --output dist/world --land .cache/sitrep/ne_10m_land.zip"
+static = ["regional", "world"]
+accounts = "python tools/serve_world.py --accounts private/reader/accounts.json --init-accounts"
+serve = "python tools/serve_world.py --root dist/world --accounts private/reader/accounts.json --cert private/reader/cert.pem --key private/reader/key.pem --bind ${BOARD_BIND:-127.0.0.1}"
+deploy = "python tools/sync_world.py --source dist/world --host=${HOST} --path=${DEST}"

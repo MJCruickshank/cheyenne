@@ -264,3 +264,11 @@ If Podman is absent, Make uses local uv. Use `BACKEND=uv` to select it. Install 
 Use `make help` to list the tasks. Use `make dev` to start the board on port 8642. Use `make clean` to remove the task images or Python environments.
 
 Use `make test` for Python 3.9 and 3.12. Use `make browser` for Chromium and `make desktop-test` for Node.js. Use `make desktop` to build the app on a supported system.
+
+Set `REGION` to a region ID. The default is `jamaica`. Use `make prepare-map` with the local map files.
+
+Use `make collect` to get reports. Use `make static` to write the site to `dist/world` from local files.
+
+Use `make accounts` once. Put `cert.pem` and `key.pem` in `private/reader`. Use `make serve` to start the local HTTPS server on port 8443.
+
+For Podman, put `id_ed25519` and `known_hosts` in `private/transfer`. With local uv, install rsync and configure SSH. Use `make deploy HOST=user@host DEST=path` to send the site.

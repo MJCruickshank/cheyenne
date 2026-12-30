@@ -10,14 +10,22 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --group board --group checks
 ARG PROFILE=dev
 RUN case "$PROFILE" in \
+        maps) packages="poppler-utils g++ pkg-config libgeos-dev=3.11.1-1"; \
+            if [ "$(dpkg --print-architecture)" = ppc64el ]; then \
+                packages="$packages libjpeg-dev zlib1g-dev libopenblas-dev"; \
+            fi ;; \
         browser) packages="libatomic1" ;; \
         desktop) packages="binutils git libarchive-tools xz-utils" ;; \
+        deploy) packages="rsync openssh-client" ;; \
         *) exit 0 ;; \
     esac && apt-get update && apt-get install -y --no-install-recommends $packages && rm -rf /var/lib/apt/lists/*
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN case "$PROFILE" in \
         browser) uv sync --locked --inexact --group browser && /opt/venv/bin/python -m playwright install --with-deps chromium --only-shell ;; \
+        maps) uv sync --locked --inexact --group maps --no-binary-package shapely ;; \
         desktop) uv sync --locked --inexact --group desktop ;; \
+        deploy) printf '%s\n' 'IdentitiesOnly yes' 'IdentityFile /work/private/transfer/id_ed25519' \
+            'UserKnownHostsFile /work/private/transfer/known_hosts' > /etc/ssh/ssh_config.d/cheyenne.conf ;; \
         dev) true ;; \
         *) exit 1 ;; \
     esac

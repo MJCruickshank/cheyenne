@@ -71,3 +71,53 @@ def test_missing_backends(tmp_path):
     assert result.returncode != 0
     assert not calls
     assert 'podman' in result.stderr.lower() and 'uv' in result.stderr.lower()
+
+
+@pytest.mark.parametrize('task', ['prepare-map', 'regional', 'static', 'collect'])
+def test_region_mounts(tmp_path, task):
+    result, calls = make_dev(tmp_path, task=task, REGION='jamaica')
+    assert result.returncode == 0, result.stderr
+    run = calls[-1]
+    assert ('--network=none' in run) == (task != 'collect')
+    assert any('/work/dist/world:' in arg for arg in run) == (task in ('regional', 'static'))
+    assert any('/work/data/sitrep:' in arg for arg in run) == (task != 'prepare-map')
+    assert 'REGION' in run and 'private' not in ' '.join(run)
+
+
+def test_preview_is_read_only(tmp_path):
+    result, calls = make_dev(tmp_path, task='serve')
+    assert result.returncode == 0, result.stderr
+    run = calls[-1]
+    assert '127.0.0.1:8443:8443' in run
+    mounts = [run[i + 1] for i, arg in enumerate(run) if arg == '--volume']
+    assert len(mounts) == 2 and all(arg.endswith(':ro,Z') for arg in mounts)
+
+
+def test_transfer_requires_destination(tmp_path):
+    result, calls = make_dev(tmp_path, task='deploy')
+    assert result.returncode != 0 and not calls
+
+
+def test_transfer_uses_only_the_export_and_ssh_files(tmp_path):
+    folder = tmp_path / 'private' / 'transfer'
+    folder.mkdir(parents=True)
+    for name in ('known_hosts', 'id_ed25519'):
+        (folder / name).touch()
+    result, calls = make_dev(tmp_path, task='deploy', HOST='example.test', DEST='site')
+    assert result.returncode == 0, result.stderr
+    run = calls[-1]
+    assert 'HOST' in run and 'DEST' in run
+    mounts = [run[i + 1] for i, arg in enumerate(run) if arg == '--volume']
+    assert len(mounts) == 3 and all(arg.endswith(':ro,Z') for arg in mounts)
+    assert 'reader' not in ' '.join(run)
+
+
+def test_region_must_be_an_id(tmp_path):
+    result, calls = make_dev(tmp_path, task='static', REGION='../outside')
+    assert result.returncode != 0 and not calls
+
+
+def test_do_not_mount_a_link(tmp_path):
+    (tmp_path / 'dist').symlink_to(tmp_path, target_is_directory=True)
+    result, calls = make_dev(tmp_path, task='static')
+    assert result.returncode != 0 and not calls
